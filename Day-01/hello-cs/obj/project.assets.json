@@ -13,11 +13,11 @@
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "C:\\Users\\Omkar\\Desktop\\ThinkSchool_Omkar_Gangamwar_sha256\\hello-cs\\hello-cs.csproj",
+      "projectUniqueName": "c:\\Users\\Omkar\\Desktop\\ThinkSchool_Omkar_Gangamwar_sha256\\Day-01\\hello-cs\\hello-cs.csproj",
       "projectName": "hello-cs",
-      "projectPath": "C:\\Users\\Omkar\\Desktop\\ThinkSchool_Omkar_Gangamwar_sha256\\hello-cs\\hello-cs.csproj",
+      "projectPath": "c:\\Users\\Omkar\\Desktop\\ThinkSchool_Omkar_Gangamwar_sha256\\Day-01\\hello-cs\\hello-cs.csproj",
       "packagesPath": "C:\\Users\\Omkar\\.nuget\\packages\\",
-      "outputPath": "C:\\Users\\Omkar\\Desktop\\ThinkSchool_Omkar_Gangamwar_sha256\\hello-cs\\obj\\",
+      "outputPath": "c:\\Users\\Omkar\\Desktop\\ThinkSchool_Omkar_Gangamwar_sha256\\Day-01\\hello-cs\\obj\\",
       "projectStyle": "PackageReference",
       "configFilePaths": [
         "C:\\Users\\Omkar\\AppData\\Roaming\\NuGet\\NuGet.Config"
