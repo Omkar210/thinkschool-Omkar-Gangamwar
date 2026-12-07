@@ -1,0 +1,8 @@
+$kind: http-request
+name: Get all quotes
+order: 2000
+url: 'https://dummyjson.com/quotes?limit=10'
+method: GET
+queryParams:
+  - key: limit
+    value: '10'

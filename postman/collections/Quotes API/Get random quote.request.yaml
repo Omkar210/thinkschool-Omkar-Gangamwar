@@ -1,0 +1,5 @@
+$kind: http-request
+name: Get random quote
+order: 1000
+url: https://dummyjson.com/quotes/random
+method: GET
