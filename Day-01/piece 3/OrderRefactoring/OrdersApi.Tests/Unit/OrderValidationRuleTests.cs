@@ -4,6 +4,7 @@ namespace OrdersApi.Tests.Unit;
 
 public sealed class OrderValidationRuleTests
 {
+    // Test: validation rejects orders with negative quantity
     [Fact]
     public void ShouldRejectOrdersWithNegativeQuantity()
     {
@@ -22,6 +23,7 @@ public sealed class OrderValidationRuleTests
         Assert.Equal("items[0].quantity", failure.Field);
     }
 
+    // Test: validation rejects orders with more than 50 lines
     [Fact]
     public void ShouldRejectOrdersWithMoreThan50Lines()
     {
@@ -39,6 +41,7 @@ public sealed class OrderValidationRuleTests
         Assert.Equal("items", failure.Field);
     }
 
+    // Test: validation accepts a line with exactly 999 units
     [Fact]
     public void ShouldAcceptLineWithExactly999Units()
     {
