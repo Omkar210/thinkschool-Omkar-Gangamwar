@@ -1,0 +1,74 @@
+using QuotesApi.Domain;
+using QuotesApi.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace QuotesApi.Data;
+
+public class QuotesDbContext(
+    DbContextOptions<QuotesDbContext> options)
+    : DbContext(options)
+{
+    public DbSet<Quote> Quotes => Set<Quote>();
+
+    // Only the aggregate root gets a DbSet. There is deliberately no DbSet<CollectionItem>:
+    // items can only be reached (and changed) through their Collection.
+    public DbSet<Collection> Collections => Set<Collection>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Quote>(quote =>
+        {
+            quote.ToTable("Quotes");
+            quote.HasKey(q => q.Id);
+
+            // Author and Text are get-only, so they must be mapped explicitly; EF fills them
+            // through their compiler-generated backing fields.
+            quote.Property(q => q.Author).IsRequired();
+            quote.Property(q => q.Text).IsRequired();
+            quote.Property(q => q.IsDeleted).IsRequired();
+
+            // Every query on Quotes gets "WHERE NOT IsDeleted" added automatically, so a deleted
+            // quote can't leak out of a new query someone writes later.
+            quote.HasQueryFilter(q => !q.IsDeleted);
+        });
+
+        modelBuilder.Entity<Collection>(collection =>
+        {
+            collection.ToTable("Collections");
+            collection.HasKey(c => c.Id);
+
+            collection.Property(c => c.Name)
+                .HasMaxLength(Collection.NameMaxLength)
+                .IsRequired();
+
+            collection.Property(c => c.OwnerId)
+                .HasMaxLength(Collection.OwnerIdMaxLength)
+                .IsRequired();
+
+            // Optimistic concurrency: UPDATE ... WHERE Id = @id AND Version = @versionWeLoaded.
+            collection.Property(c => c.Version).IsConcurrencyToken();
+
+            // Owned type: CollectionItem has no identity in the domain and no DbSet. EF stores it
+            // in its own table and loads it automatically with its Collection.
+            collection.OwnsMany(c => c.Items, item =>
+            {
+                item.ToTable("CollectionItems");
+                item.WithOwner().HasForeignKey("CollectionId");
+
+                // A table row still needs a primary key; it lives only in the database (shadow
+                // property), never in the CollectionItem class.
+                item.Property<int>("Id");
+                item.HasKey("Id");
+
+                item.Property(i => i.QuoteId).IsRequired();
+                item.Property(i => i.AddedAt).IsRequired();
+
+                // Backstop for the "no duplicate QuoteIds" rule if two writers ever race.
+                item.HasIndex("CollectionId", nameof(CollectionItem.QuoteId)).IsUnique();
+            });
+
+            // Read and write the private _items field, never the read-only Items property.
+            collection.Navigation(c => c.Items).UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+    }
+}
