@@ -203,18 +203,21 @@ public class OrderController
                 foreach (var si in orderItems)
                 {
                     var stockProduct = _db.Products.FirstOrDefault(pr => pr.Id == si.ProductId);
-                    stockProduct.Stock = stockProduct.Stock - si.Quantity;
+                    stockProduct.Stock -= si.Quantity;
                     _db.SaveChanges();
                 }
 
                 foreach (var vi in orderItems)
                 {
                     var verify = _db.Products.FirstOrDefault(pr => pr.Id == vi.ProductId);
+
                     if (verify.Stock < 0)
                     {
                         verify.Stock = 0;
                         _db.SaveChanges();
                     }
+#pragma warning restore CS8602 // Dereference of a possibly null reference.
+
                 }
 
                 decimal discount = 0;
