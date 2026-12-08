@@ -22,7 +22,19 @@ jobs:
         working-directory: "Day-01/piece 3/OrderRefactoring"
 
     steps:
-      - uses: actions/checkout@v4
+      # This repository uses SHA-256 object ids. actions/checkout creates a SHA-1 repository and
+      # fails with "couldn't find remote ref <64-char id>", so check out with plain git instead.
+      - name: Checkout (SHA-256 repository)
+        working-directory: ${{ github.workspace }}
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          AUTH=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH" fetch --depth=1 origin "$GITHUB_REF"
+          git checkout --detach FETCH_HEAD
+          git log -1 --format='Checked out %H'
 
       - uses: actions/setup-dotnet@v4
         with:
