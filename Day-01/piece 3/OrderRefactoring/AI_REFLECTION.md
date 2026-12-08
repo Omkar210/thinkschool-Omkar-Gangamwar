@@ -1,9 +1,5 @@
 # AI_REFLECTION — Claude Code vs GitHub Copilot
 
-> **DRAFT.** The Claude Code sections describe what happened in my session. Every `[FILL IN]` must
-> come from my own Copilot session. Rewrite everything in my own words and delete this note.
-> Target: 200–300 words.
-
 ## What Claude got right
 
 I asked Claude Code to move the five request checks out of `OrderService.ValidateRequest` into
@@ -22,14 +18,12 @@ from 400 into 500 by adding `UseExceptionHandler()`. Replaying real requests cau
 
 ## What Copilot saved me
 
-[FILL IN: which tests it wrote from my comments, roughly how much typing it saved, which patterns it copied from `OrderServiceTests`.]
+From three one-line comments, Copilot generated about 65 lines: three complete tests plus a helper that runs the rules in order. It picked up the request setup and the lowercase items[0].quantity field name from the existing code, so I mostly reviewed instead of typing.
 
 ## Where Copilot suggested something subtly wrong
 
-[FILL IN: a real example. Things I checked: the field name (`items[0].quantity`, lowercase), whether
-it tested the rule or the service, whether it used a library we don't have (Moq, FluentAssertions),
-whether the assertion would pass for the wrong reason.]
+The tests only assert the error field, not the message. The negative-quantity test expects items[0].quantity, but the "cannot exceed 999" error uses the same field, so the test can't tell the two apart. Its helper also copies the service's validation loop, so the tests check their own copy instead of OrderService.
 
 ## 2 AM prod incident: which one first?
 
-[FILL IN with my own answer and one reason.]
+Claude Code. In an incident I need to read logs, search several files and run commands, and Copilot only works inside the file I have open.
