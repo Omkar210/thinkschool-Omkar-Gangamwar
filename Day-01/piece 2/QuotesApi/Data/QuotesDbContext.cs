@@ -1,3 +1,4 @@
+using QuotesApi.Domain;
 using QuotesApi.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,4 +9,50 @@ public class QuotesDbContext(
     : DbContext(options)
 {
     public DbSet<Quote> Quotes => Set<Quote>();
+
+    // Only the aggregate root gets a DbSet. There is deliberately no DbSet<CollectionItem>:
+    // items can only be reached (and changed) through their Collection.
+    public DbSet<Collection> Collections => Set<Collection>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Collection>(collection =>
+        {
+            collection.ToTable("Collections");
+            collection.HasKey(c => c.Id);
+
+            collection.Property(c => c.Name)
+                .HasMaxLength(Collection.NameMaxLength)
+                .IsRequired();
+
+            collection.Property(c => c.OwnerId)
+                .HasMaxLength(Collection.OwnerIdMaxLength)
+                .IsRequired();
+
+            // Optimistic concurrency: UPDATE ... WHERE Id = @id AND Version = @versionWeLoaded.
+            collection.Property(c => c.Version).IsConcurrencyToken();
+
+            // Owned type: CollectionItem has no identity in the domain and no DbSet. EF stores it
+            // in its own table and loads it automatically with its Collection.
+            collection.OwnsMany(c => c.Items, item =>
+            {
+                item.ToTable("CollectionItems");
+                item.WithOwner().HasForeignKey("CollectionId");
+
+                // A table row still needs a primary key; it lives only in the database (shadow
+                // property), never in the CollectionItem class.
+                item.Property<int>("Id");
+                item.HasKey("Id");
+
+                item.Property(i => i.QuoteId).IsRequired();
+                item.Property(i => i.AddedAt).IsRequired();
+
+                // Backstop for the "no duplicate QuoteIds" rule if two writers ever race.
+                item.HasIndex("CollectionId", nameof(CollectionItem.QuoteId)).IsUnique();
+            });
+
+            // Read and write the private _items field, never the read-only Items property.
+            collection.Navigation(c => c.Items).UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+    }
 }
