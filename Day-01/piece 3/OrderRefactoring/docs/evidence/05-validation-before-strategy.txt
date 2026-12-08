@@ -1,0 +1,46 @@
+# Validation responses BEFORE the strategy refactor (main @ 3897096). traceId removed.
+REQ {"customerId":0,"items":[{"productId":1,"quantity":1}]}
+{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.1","title":"One or more validation errors occurred.","status":400,"errors":{"customerId":["CustomerId must be a positive number."]}}
+HTTP 400
+REQ {"customerId":-5,"items":[{"productId":1,"quantity":1}]}
+{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.1","title":"One or more validation errors occurred.","status":400,"errors":{"customerId":["CustomerId must be a positive number."]}}
+HTTP 400
+REQ {"customerId":1}
+{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.1","title":"One or more validation errors occurred.","status":400,"errors":{"items":["At least one item is required."]}}
+HTTP 400
+REQ {"customerId":1,"items":null}
+{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.1","title":"One or more validation errors occurred.","status":400,"errors":{"items":["At least one item is required."]}}
+HTTP 400
+REQ {"customerId":1,"items":[]}
+{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.1","title":"One or more validation errors occurred.","status":400,"errors":{"items":["At least one item is required."]}}
+HTTP 400
+REQ {"customerId":1,"items":[null]}
+{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.1","title":"One or more validation errors occurred.","status":400,"errors":{"items[0]":["Item cannot be null."]}}
+HTTP 400
+REQ {"customerId":1,"items":[{"productId":1,"quantity":1},null]}
+{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.1","title":"One or more validation errors occurred.","status":400,"errors":{"items[1]":["Item cannot be null."]}}
+HTTP 400
+REQ {"customerId":1,"items":[{"productId":0,"quantity":1}]}
+{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.1","title":"One or more validation errors occurred.","status":400,"errors":{"items[0].productId":["ProductId must be a positive number."]}}
+HTTP 400
+REQ {"customerId":1,"items":[{"productId":1,"quantity":0}]}
+{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.1","title":"One or more validation errors occurred.","status":400,"errors":{"items[0].quantity":["Quantity must be greater than zero."]}}
+HTTP 400
+REQ {"customerId":1,"items":[{"productId":1,"quantity":-3}]}
+{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.1","title":"One or more validation errors occurred.","status":400,"errors":{"items[0].quantity":["Quantity must be greater than zero."]}}
+HTTP 400
+REQ {"customerId":1,"items":[{"productId":1,"quantity":1000}]}
+{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.1","title":"One or more validation errors occurred.","status":400,"errors":{"items[0].quantity":["Quantity cannot exceed 999 per line."]}}
+HTTP 400
+REQ {"customerId":1,"items":[{"productId":1,"quantity":999}]}
+{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.10","title":"Insufficient stock","status":409,"detail":"Insufficient stock for Wireless Mouse: requested 999, available 100."}
+HTTP 409
+REQ {"customerId":0,"items":[{"productId":0,"quantity":-1}]}
+{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.1","title":"One or more validation errors occurred.","status":400,"errors":{"customerId":["CustomerId must be a positive number."]}}
+HTTP 400
+REQ {"customerId": 1, "items": [{"productId": 1, "quantity": 1}, {"productId": 1, "quantity": 
+{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.1","title":"One or more validation errors occurred.","status":400,"errors":{"items":["An order can contain at most 50 lines."]}}
+HTTP 400
+REQ {"customerId": 1, "items": [{"productId": 1, "quantity": 999}, {"productId": 1, "quantity"
+{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.1","title":"One or more validation errors occurred.","status":400,"errors":{"items":["An order can contain at most 5000 units in total."]}}
+HTTP 400
