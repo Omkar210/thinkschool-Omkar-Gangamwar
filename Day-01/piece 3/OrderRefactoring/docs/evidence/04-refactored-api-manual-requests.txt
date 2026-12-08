@@ -1,0 +1,55 @@
+# Requests against the REFACTORED OrdersApi, captured 2026-12-08T03:51:07Z
+
+## A) Unknown product (was 500 NullReferenceException)
+$ POST /api/orders {"customerId":1,"items":[{"productId":999,"quantity":1}]}
+{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.5","title":"Product not found","status":404,"detail":"Product 999 was not found.","traceId":"00-eb278708b83b097b40f599a2eddf9f8f-3d46e47c797088ca-00"}
+HTTP 404
+
+## B) Subtotal exactly 5,000 (was discount 0, total 5900)
+$ POST /api/orders {"customerId":1,"items":[{"productId":4,"quantity":4}]}
+{"orderId":1,"orderNumber":"ORD-1001","customerId":1,"customerName":"Asha Verma","status":"PENDING","createdAt":"2026-12-08T03:51:07.7148425Z","items":[{"productId":4,"name":"Laptop","quantity":4,"unitPrice":1250.0,"lineTotal":5000.0}],"subtotal":5000.0,"discount":500.00,"tax":810.00,"total":5310.00}
+HTTP 201
+
+## C) Same product twice, 6 units > 5 in stock (was 201, oversold)
+$ POST /api/orders {"customerId":2,"items":[{"productId":5,"quantity":3},{"productId":5,"quantity":3}]}
+{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.10","title":"Insufficient stock","status":409,"detail":"Insufficient stock for USB-C Dock: requested 6, available 5.","traceId":"00-cad3b9794112c6bfaf680d8651a6adec-61d3672684606d54-00"}
+HTTP 409
+
+## D) Quantity == stock, 5 of 5 docks (was 409)
+$ POST /api/orders {"customerId":2,"items":[{"productId":5,"quantity":5}]}
+{"orderId":2,"orderNumber":"ORD-1002","customerId":2,"customerName":"Rohan Mehta","status":"PENDING","createdAt":"2026-12-08T03:51:07.9924059Z","items":[{"productId":5,"name":"USB-C Dock","quantity":5,"unitPrice":200.0,"lineTotal":1000.0}],"subtotal":1000.0,"discount":0,"tax":180.00,"total":1180.00}
+HTTP 201
+
+## E) Inactive customer (403, unchanged)
+$ POST /api/orders {"customerId":3,"items":[{"productId":1,"quantity":1}]}
+{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.4","title":"Customer is not active","status":403,"detail":"Customer 3 is not active.","traceId":"00-b0559f518b907f2e991a1b595e15a929-7d5ba91d45fa8b67-00"}
+HTTP 403
+
+## F) Unknown customer (404, unchanged)
+$ POST /api/orders {"customerId":42,"items":[{"productId":1,"quantity":1}]}
+{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.5","title":"Customer not found","status":404,"detail":"Customer 42 was not found.","traceId":"00-9f88973ab46ec4537009ec223b038cab-3ff1bb505aed1cb5-00"}
+HTTP 404
+
+## G) Validation error with field name (400)
+$ POST /api/orders {"customerId":1,"items":[{"productId":1,"quantity":0}]}
+{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.1","title":"One or more validation errors occurred.","status":400,"errors":{"items[0].quantity":["Quantity must be greater than zero."]},"traceId":"00-82a1962c92c54636d5ec988fdd915366-81f574626b157f81-00"}
+HTTP 400
+
+## H) Malformed JSON (original: 400 via an empty catch)
+$ POST /api/orders {"customerId":1,"items":[
+First run of the refactor returned HTTP 500 - a regression. Cause: in Development ASP.NET Core throws
+BadHttpRequestException(400) and UseExceptionHandler() mapped it to 500. Fixed in Program.cs with
+ExceptionHandlerOptions.StatusCodeSelector. Re-run after the fix:
+{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.1","title":"Bad Request","status":400,"traceId":"00-93799a29565aa55dd57655f7adcd6b94-b92f481e86cc1b04-00"}
+HTTP 400
+
+## H2) Empty body (after the fix)
+$ POST /api/orders <empty>
+{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.1","title":"Bad Request","status":400,"traceId":"00-89060eb984961c723e6761bd4511c6fb-c1b61ec1e61116e6-00"}
+HTTP 400
+
+## I) Out of stock product, webcam stock 0 (409)
+$ POST /api/orders {"customerId":1,"items":[{"productId":6,"quantity":1}]}
+{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.10","title":"Insufficient stock","status":409,"detail":"Insufficient stock for Webcam: requested 1, available 0.","traceId":"00-8c0523031cfafc8615e2f86e1185bc27-41ce73609658f9b1-00"}
+HTTP 409
+

@@ -1,0 +1,15 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  OrdersApi -> C:\Users\Omkar\Desktop\thinkschool-Omkar-Gangamwar\.claude\worktrees\ordercontroller-refactor-b1854b\Day-01\piece 3\OrderRefactoring\OrdersApi\bin\Debug\net10.0\OrdersApi.dll
+  OrdersApi.Tests -> C:\Users\Omkar\Desktop\thinkschool-Omkar-Gangamwar\.claude\worktrees\ordercontroller-refactor-b1854b\Day-01\piece 3\OrderRefactoring\OrdersApi.Tests\bin\Debug\net10.0\OrdersApi.Tests.dll
+Test run for C:\Users\Omkar\Desktop\thinkschool-Omkar-Gangamwar\.claude\worktrees\ordercontroller-refactor-b1854b\Day-01\piece 3\OrderRefactoring\OrdersApi.Tests\bin\Debug\net10.0\OrdersApi.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:03.79]     OrdersApi.Tests.Integration.CreateOrderEndpointTests.PostOrder_WhenQuantityEqualsAvailableStock_Returns201AndSellsOutProduct [FAIL]
+  Failed OrdersApi.Tests.Integration.CreateOrderEndpointTests.PostOrder_WhenQuantityEqualsAvailableStock_Returns201AndSellsOutProduct [2 s]
+  Error Message:
+   Expected 201 Created but got 409. Body: {"error":"Insufficient stock for USB-C Dock"}
+  Stack Trace:
+     at OrdersApi.Tests.Integration.CreateOrderEndpointTests.PostOrder_WhenQuantityEqualsAvailableStock_Returns201AndSellsOutProduct() in C:\Users\Omkar\Desktop\thinkschool-Omkar-Gangamwar\.claude\worktrees\ordercontroller-refactor-b1854b\Day-01\piece 3\OrderRefactoring\OrdersApi.Tests\Integration\CreateOrderEndpointTests.cs:line 35
+--- End of stack trace from previous location ---
+
+Failed!  - Failed:     1, Passed:     0, Skipped:     0, Total:     1, Duration: 2 s - OrdersApi.Tests.dll (net10.0)

@@ -1,0 +1,48 @@
+name: Day 1 Piece 3 - OrdersApi tests
+
+on:
+  push:
+    paths:
+      - "Day-01/piece 3/OrderRefactoring/**"
+      - ".github/workflows/day1-piece3-orders-api.yml"
+  pull_request:
+    paths:
+      - "Day-01/piece 3/OrderRefactoring/**"
+      - ".github/workflows/day1-piece3-orders-api.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: "Day-01/piece 3/OrderRefactoring"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore
+        run: dotnet restore OrderRefactoring.slnx
+
+      - name: Build
+        run: dotnet build OrderRefactoring.slnx --configuration Release --no-restore
+
+      - name: Test (3 unit + 1 integration)
+        run: >
+          dotnet test OrderRefactoring.slnx --configuration Release --no-build
+          --logger "trx;LogFileName=test-results.trx"
+          --logger "console;verbosity=normal"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: orders-api-test-results
+          path: "Day-01/piece 3/OrderRefactoring/**/TestResults/*.trx"
