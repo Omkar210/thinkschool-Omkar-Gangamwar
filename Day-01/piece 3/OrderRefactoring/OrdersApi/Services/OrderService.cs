@@ -9,26 +9,42 @@ namespace LegacyShop;
 public sealed class OrderService
 {
     private readonly IOrderRepository _repository;
+    private readonly IEnumerable<IOrderValidationRule> _validationRules;
     private readonly ILogger<OrderService> _logger;
 
-    public OrderService(IOrderRepository repository, ILogger<OrderService> logger)
+    public OrderService(
+        IOrderRepository repository,
+        IEnumerable<IOrderValidationRule> validationRules,
+        ILogger<OrderService> logger)
     {
         _repository = repository;
+        _validationRules = validationRules;
         _logger = logger;
     }
 
     public async Task<CreateOrderResult> CreateOrderAsync(CreateOrderRequest request, CancellationToken cancellationToken)
     {
-        // 1. Check the request itself. No database access is needed for this.
-        CreateOrderResult? validationError = ValidateRequest(request);
-        if (validationError is not null)
+        // 1. Run the request rules in order; the first failure is returned.
+        //    The rules live in Services/Validation; adding one does not change this method.
+        foreach (IOrderValidationRule rule in _validationRules)
         {
-            return validationError;
+            ValidationFailure? failure = rule.Validate(request);
+            if (failure is not null)
+            {
+                return CreateOrderResult.Invalid(failure.Field, failure.Message);
+            }
         }
 
-        // ValidateRequest has proved that Items and every element are non-null.
-        // The "!" tells the compiler we know this; it does not change runtime behaviour.
-        List<CreateOrderItemRequest> lines = request.Items!.Select(item => item!).ToList();
+        // The rest of this method needs a non-empty list with no null lines. ItemsRequiredRule and
+        // ItemLinesRule guarantee that; if someone removes them, fail loudly here with a clear
+        // message instead of a NullReferenceException somewhere below.
+        if (request.Items is null || request.Items.Count == 0 || request.Items.Contains(null))
+        {
+            throw new InvalidOperationException(
+                "Order validation rules must reject missing, empty or null items before an order is processed.");
+        }
+
+        List<CreateOrderItemRequest> lines = request.Items.Select(item => item!).ToList();
 
         // 2. The customer must exist and be active.
         Customer? customer = await _repository.GetCustomerAsync(request.CustomerId, cancellationToken);
@@ -165,68 +181,6 @@ public sealed class OrderService
             order.Total);
 
         return CreateOrderResult.Success(response);
-    }
-
-    /// <summary>
-    /// Checks everything that can be checked without the database.
-    /// Returns null when the request is valid, otherwise the first problem found.
-    /// </summary>
-    private static CreateOrderResult? ValidateRequest(CreateOrderRequest request)
-    {
-        if (request.CustomerId <= 0)
-        {
-            return CreateOrderResult.Invalid("customerId", "CustomerId must be a positive number.");
-        }
-
-        if (request.Items is null || request.Items.Count == 0)
-        {
-            return CreateOrderResult.Invalid("items", "At least one item is required.");
-        }
-
-        if (request.Items.Count > OrderRules.MaxLinesPerOrder)
-        {
-            return CreateOrderResult.Invalid("items",
-                $"An order can contain at most {OrderRules.MaxLinesPerOrder} lines.");
-        }
-
-        int totalUnits = 0;
-        for (int index = 0; index < request.Items.Count; index++)
-        {
-            CreateOrderItemRequest? item = request.Items[index];
-            string field = $"items[{index}]";
-
-            if (item is null)
-            {
-                return CreateOrderResult.Invalid(field, "Item cannot be null.");
-            }
-
-            if (item.ProductId <= 0)
-            {
-                return CreateOrderResult.Invalid($"{field}.productId", "ProductId must be a positive number.");
-            }
-
-            if (item.Quantity <= 0)
-            {
-                return CreateOrderResult.Invalid($"{field}.quantity", "Quantity must be greater than zero.");
-            }
-
-            if (item.Quantity > OrderRules.MaxQuantityPerLine)
-            {
-                return CreateOrderResult.Invalid($"{field}.quantity",
-                    $"Quantity cannot exceed {OrderRules.MaxQuantityPerLine} per line.");
-            }
-
-            // Cannot overflow: at most 50 lines x 999 units.
-            totalUnits += item.Quantity;
-        }
-
-        if (totalUnits > OrderRules.MaxUnitsPerOrder)
-        {
-            return CreateOrderResult.Invalid("items",
-                $"An order can contain at most {OrderRules.MaxUnitsPerOrder} units in total.");
-        }
-
-        return null;
     }
 
     private static Dictionary<int, int> SumUnitsByProduct(List<CreateOrderItemRequest> lines)

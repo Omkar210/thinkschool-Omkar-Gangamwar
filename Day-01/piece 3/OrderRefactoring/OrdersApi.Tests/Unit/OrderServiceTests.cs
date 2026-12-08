@@ -17,7 +17,7 @@ public sealed class OrderServiceTests
         _repository.Products.Add(new Product { Id = 5, Name = "USB-C Dock", Price = 200.00m, Stock = 5 });
 
         // NullLogger discards log messages; logging is not what these tests verify.
-        _service = new OrderService(_repository, NullLogger<OrderService>.Instance);
+        _service = new OrderService(_repository, OrderValidationRules.CreateDefault(), NullLogger<OrderService>.Instance);
     }
 
     [Fact]

@@ -15,6 +15,14 @@ builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlite(connect
 builder.Services.AddScoped<IOrderRepository, OrderRepository>();
 builder.Services.AddScoped<OrderService>();
 
+// Validation rules are stateless, so one shared instance each (singleton) is enough.
+// Registering several implementations of one interface lets OrderService receive them all as
+// IEnumerable<IOrderValidationRule>, in registration order.
+foreach (IOrderValidationRule rule in OrderValidationRules.CreateDefault())
+{
+    builder.Services.AddSingleton<IOrderValidationRule>(rule);
+}
+
 // Unhandled exceptions and bare error status codes become RFC 7807 ProblemDetails JSON.
 builder.Services.AddProblemDetails();
 
