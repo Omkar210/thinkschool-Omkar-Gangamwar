@@ -1,6 +1,7 @@
 using QuotesApi.Contracts;
 using QuotesApi.Domain;
 using QuotesApi.Repositories;
+using QuotesApi.Time;
 
 namespace QuotesApi.Extensions;
 
@@ -44,6 +45,7 @@ public static class CollectionEndpointRouteBuilderExtensions
         group.MapPost("/{id:int}/items", async (
             ICollectionRepository collections,
             IQuoteRepository quotes,
+            IClock clock,
             int id,
             AddCollectionItemRequest request,
             CancellationToken ct) =>
@@ -64,7 +66,9 @@ public static class CollectionEndpointRouteBuilderExtensions
                     detail: $"Quote {request.QuoteId} does not exist.");
             }
 
-            collection.AddItem(request.QuoteId, DateTime.UtcNow); // throws DomainException if a rule breaks
+            // The time comes from the injected clock, not DateTime.UtcNow, so tests can fix it.
+            // The domain stores a UTC DateTime, hence .UtcDateTime.
+            collection.AddItem(request.QuoteId, clock.UtcNow.UtcDateTime); // throws DomainException if a rule breaks
 
             await collections.UpdateAsync(collection, ct);
 

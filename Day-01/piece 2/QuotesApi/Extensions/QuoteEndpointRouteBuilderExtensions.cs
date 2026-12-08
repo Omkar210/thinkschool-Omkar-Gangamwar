@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using QuotesApi.Contracts;
 using QuotesApi.Repositories;
 using QuotesApi.Models;
+using QuotesApi.Validation;
 
 namespace QuotesApi.Extensions;
 
@@ -58,20 +59,11 @@ public static class QuoteEndpointRouteBuilderExtensions
 
         group.MapPost("/", async (
             IQuoteRepository repository,
+            CreateQuoteRequestValidator validator,
             CreateQuoteRequest request,
             CancellationToken ct) =>
         {
-            var errors = new Dictionary<string, string[]>();
-
-            if(string.IsNullOrWhiteSpace(request.Author))
-                errors["author"] = ["Author is required."];
-            else if(request.Author.Length > 100)
-                errors["author"] = ["Author must not exceed 100 characters."];
-
-            if(string.IsNullOrWhiteSpace(request.Text))
-                errors["text"] = ["Quote text is required."];
-            else if(request.Text.Length > 2000)
-                errors["text"] = ["Quote text must not exceed 2000 characters."];
+            var errors = validator.Validate(request);
 
             if (errors.Count > 0)
                 return Results.ValidationProblem(errors);
