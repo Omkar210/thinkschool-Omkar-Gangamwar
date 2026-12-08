@@ -1,0 +1,154 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  OrdersApi -> C:\Users\Omkar\Desktop\thinkschool-Omkar-Gangamwar\.claude\worktrees\ordercontroller-refactor-b1854b\Day-01\piece 3\OrderRefactoring\OrdersApi\bin\Debug\net10.0\OrdersApi.dll
+  OrdersApi.Tests -> C:\Users\Omkar\Desktop\thinkschool-Omkar-Gangamwar\.claude\worktrees\ordercontroller-refactor-b1854b\Day-01\piece 3\OrderRefactoring\OrdersApi.Tests\bin\Debug\net10.0\OrdersApi.Tests.dll
+Test run for C:\Users\Omkar\Desktop\thinkschool-Omkar-Gangamwar\.claude\worktrees\ordercontroller-refactor-b1854b\Day-01\piece 3\OrderRefactoring\OrdersApi.Tests\bin\Debug\net10.0\OrdersApi.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v3.1.4+50e68bbb8b (64-bit .NET 10.0.15)
+[xUnit.net 00:00:00.41]   Discovering: OrdersApi.Tests
+[xUnit.net 00:00:00.47]   Discovered:  OrdersApi.Tests
+[xUnit.net 00:00:00.49]   Starting:    OrdersApi.Tests
+  Passed OrdersApi.Tests.Unit.OrderServiceTests.CreateOrderAsync_WhenSameProductOnTwoLinesExceedsStock_ReturnsStockConflictAndLeavesStockUnchanged [31 ms]
+  Passed OrdersApi.Tests.Unit.OrderServiceTests.CreateOrderAsync_WhenSubtotalIsExactlyDiscountThreshold_AppliesTenPercentDiscount [8 ms]
+  Passed OrdersApi.Tests.Unit.OrderServiceTests.CreateOrderAsync_WhenProductDoesNotExist_ReturnsProductNotFoundAndSavesNothing [2 ms]
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (14ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      PRAGMA journal_mode = 'wal';
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      CREATE TABLE "Customers" (
+          "Id" INTEGER NOT NULL CONSTRAINT "PK_Customers" PRIMARY KEY AUTOINCREMENT,
+          "Name" TEXT NOT NULL,
+          "Email" TEXT NOT NULL,
+          "IsActive" INTEGER NOT NULL
+      );
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (0ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      CREATE TABLE "Orders" (
+          "Id" INTEGER NOT NULL CONSTRAINT "PK_Orders" PRIMARY KEY AUTOINCREMENT,
+          "OrderNumber" TEXT NOT NULL,
+          "CustomerId" INTEGER NOT NULL,
+          "CreatedAt" TEXT NOT NULL,
+          "Subtotal" TEXT NOT NULL,
+          "Discount" TEXT NOT NULL,
+          "Tax" TEXT NOT NULL,
+          "Total" TEXT NOT NULL,
+          "Status" TEXT NOT NULL
+      );
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (0ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      CREATE TABLE "Products" (
+          "Id" INTEGER NOT NULL CONSTRAINT "PK_Products" PRIMARY KEY AUTOINCREMENT,
+          "Name" TEXT NOT NULL,
+          "Price" TEXT NOT NULL,
+          "Stock" INTEGER NOT NULL,
+          CONSTRAINT "CK_Products_Stock_NonNegative" CHECK ("Stock" >= 0)
+      );
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (0ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      CREATE TABLE "OrderItems" (
+          "Id" INTEGER NOT NULL CONSTRAINT "PK_OrderItems" PRIMARY KEY AUTOINCREMENT,
+          "OrderId" INTEGER NOT NULL,
+          "ProductId" INTEGER NOT NULL,
+          "Quantity" INTEGER NOT NULL,
+          "UnitPrice" TEXT NOT NULL,
+          "LineTotal" TEXT NOT NULL,
+          CONSTRAINT "FK_OrderItems_Orders_OrderId" FOREIGN KEY ("OrderId") REFERENCES "Orders" ("Id") ON DELETE CASCADE
+      );
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (0ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      INSERT INTO "Customers" ("Id", "Email", "IsActive", "Name")
+      VALUES (1, 'asha.verma@example.com', 1, 'Asha Verma');
+      SELECT changes();
+      INSERT INTO "Customers" ("Id", "Email", "IsActive", "Name")
+      VALUES (2, 'rohan.mehta@example.com', 1, 'Rohan Mehta');
+      SELECT changes();
+      INSERT INTO "Customers" ("Id", "Email", "IsActive", "Name")
+      VALUES (3, 'dormant@example.com', 0, 'Dormant Account');
+      SELECT changes();
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (0ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      INSERT INTO "Products" ("Id", "Name", "Price", "Stock")
+      VALUES (1, 'Wireless Mouse', '25.0', 100);
+      SELECT changes();
+      INSERT INTO "Products" ("Id", "Name", "Price", "Stock")
+      VALUES (2, 'Mechanical Keyboard', '120.0', 50);
+      SELECT changes();
+      INSERT INTO "Products" ("Id", "Name", "Price", "Stock")
+      VALUES (3, '27-inch Monitor', '350.0', 20);
+      SELECT changes();
+      INSERT INTO "Products" ("Id", "Name", "Price", "Stock")
+      VALUES (4, 'Laptop', '1250.0', 10);
+      SELECT changes();
+      INSERT INTO "Products" ("Id", "Name", "Price", "Stock")
+      VALUES (5, 'USB-C Dock', '200.0', 5);
+      SELECT changes();
+      INSERT INTO "Products" ("Id", "Name", "Price", "Stock")
+      VALUES (6, 'Webcam', '80.0', 0);
+      SELECT changes();
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (0ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      CREATE INDEX "IX_OrderItems_OrderId" ON "OrderItems" ("OrderId");
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (0ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      CREATE UNIQUE INDEX "IX_Orders_OrderNumber" ON "Orders" ("OrderNumber");
+info: Microsoft.Hosting.Lifetime[14]
+      Now listening on: http://localhost:5080
+info: Microsoft.Hosting.Lifetime[0]
+      Application started. Press Ctrl+C to shut down.
+info: Microsoft.Hosting.Lifetime[0]
+      Hosting environment: Development
+info: Microsoft.Hosting.Lifetime[0]
+      Content root path: C:\Users\Omkar\Desktop\thinkschool-Omkar-Gangamwar\.claude\worktrees\ordercontroller-refactor-b1854b\Day-01\piece 3\OrderRefactoring\OrdersApi
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (4ms) [Parameters=[@customerId='?' (DbType = Int32)], CommandType='Text', CommandTimeout='30']
+      SELECT "c"."Id", "c"."Email", "c"."IsActive", "c"."Name"
+      FROM "Customers" AS "c"
+      WHERE "c"."Id" = @customerId
+      LIMIT 1
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (0ms) [Parameters=[@productIds1='?' (DbType = Int32)], CommandType='Text', CommandTimeout='30']
+      SELECT "p"."Id", "p"."Name", "p"."Price", "p"."Stock"
+      FROM "Products" AS "p"
+      WHERE "p"."Id" = @productIds1
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (0ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      SELECT COUNT(*)
+      FROM "Orders" AS "o"
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (2ms) [Parameters=[@p0='?' (DbType = DateTime), @p1='?' (DbType = Int32), @p2='?' (DbType = Decimal), @p3='?' (Size = 8), @p4='?' (Size = 7), @p5='?' (DbType = Decimal), @p6='?' (DbType = Decimal), @p7='?' (DbType = Decimal)], CommandType='Text', CommandTimeout='30']
+      INSERT INTO "Orders" ("CreatedAt", "CustomerId", "Discount", "OrderNumber", "Status", "Subtotal", "Tax", "Total")
+      VALUES (@p0, @p1, @p2, @p3, @p4, @p5, @p6, @p7)
+      RETURNING "Id";
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (0ms) [Parameters=[@p1='?' (DbType = Int32), @p0='?' (DbType = Int32), @p2='?' (DbType = Int32)], CommandType='Text', CommandTimeout='30']
+      UPDATE "Products" SET "Stock" = @p0
+      WHERE "Id" = @p1 AND "Stock" = @p2
+      RETURNING 1;
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (0ms) [Parameters=[@p3='?' (DbType = Decimal), @p4='?' (DbType = Int32), @p5='?' (DbType = Int32), @p6='?' (DbType = Int32), @p7='?' (DbType = Decimal)], CommandType='Text', CommandTimeout='30']
+      INSERT INTO "OrderItems" ("LineTotal", "OrderId", "ProductId", "Quantity", "UnitPrice")
+      VALUES (@p3, @p4, @p5, @p6, @p7)
+      RETURNING "Id";
+info: LegacyShop.OrderService[0]
+      Created order ORD-1001 (id 1) for customer 1: 1 lines, total 1180.00
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (0ms) [Parameters=[], CommandType='Text', CommandTimeout='30']
+      SELECT "p"."Id", "p"."Name", "p"."Price", "p"."Stock"
+      FROM "Products" AS "p"
+      WHERE "p"."Id" = 5
+      LIMIT 2
+info: Microsoft.EntityFrameworkCore.Database.Command[20101]
+      Executed DbCommand (1ms) [Parameters=[@orderId='?' (DbType = Int32)], CommandType='Text', CommandTimeout='30']
+      SELECT COUNT(*)
+      FROM "OrderItems" AS "o"
+      WHERE "o"."OrderId" = @orderId
+info: Microsoft.Hosting.Lifetime[0]
+      Application is shutting down...
+[xUnit.net 00:00:02.40]   Finished:    OrdersApi.Tests
+  Passed OrdersApi.Tests.Integration.CreateOrderEndpointTests.PostOrder_WhenQuantityEqualsAvailableStock_Returns201AndSellsOutProduct [1 s]
+
+Test Run Successful.
+Total tests: 4
+     Passed: 4
+ Total time: 3.1660 Seconds

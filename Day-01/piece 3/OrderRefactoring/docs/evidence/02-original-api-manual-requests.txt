@@ -1,0 +1,18 @@
+# Requests against the ORIGINAL (legacy) OrdersApi, captured 2026-12-08T03:44:22Z
+
+## A) Product that does not exist (productId 999) - expect a clean 404, original crashes
+$ POST /api/orders {"customerId":1,"items":[{"productId":999,"quantity":1}]}
+System.NullReferenceException: Object reference not set to an instance of an object.
+   at LegacyShop.OrderController.CreateOrder(HttpContext ctx) in C:\Users\Omkar\Desktop\thinkschool-Omkar-Gangamwar\.claude\worktrees\ordercontroller-refactor-b1854b\Day-01\piece 3\OrderRefactoring\OrdersApi\Controllers\OrderController.cs:line 111
+   at Microsoft.AspNetCore.Http.RequestDelegateFactory.<ExecuteTa
+
+## B) Subtotal exactly 5,000 (4 x Laptop @ 1,250) - 10% discount should apply
+$ POST /api/orders {"customerId":1,"items":[{"productId":4,"quantity":4}]}
+{"orderId":1,"orderNumber":"ORD-1001","customerId":1,"customerName":"Asha Verma","status":"PENDING","createdAt":"2026-12-08T03:44:22.6662824Z","items":[{"productId":4,"name":"Laptop","quantity":4,"unitPrice":1250.0,"lineTotal":5000.0}],"subtotal":5000.0,"discount":0,"tax":900.00,"total":5900.00}
+HTTP 201
+
+## C) Same product on two lines, 3 + 3 = 6 units, but only 5 in stock - should be rejected
+$ POST /api/orders {"customerId":2,"items":[{"productId":5,"quantity":3},{"productId":5,"quantity":3}]}
+{"orderId":2,"orderNumber":"ORD-1002","customerId":2,"customerName":"Rohan Mehta","status":"PENDING","createdAt":"2026-12-08T03:44:22.9529634Z","items":[{"productId":5,"name":"USB-C Dock","quantity":3,"unitPrice":200.0,"lineTotal":600.0},{"productId":5,"name":"USB-C Dock","quantity":3,"unitPrice":200.0,"lineTotal":600.0}],"subtotal":1200.0,"discount":0,"tax":216.00,"total":1416.00}
+HTTP 201
+
