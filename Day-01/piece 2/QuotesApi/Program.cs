@@ -16,5 +16,6 @@ await app.ApplyMigrationsAsync();
 
 // Register API endpoints
 app.MapQuoteEndpoints();
+app.MapCollectionEndpoints();
 
 app.Run();
