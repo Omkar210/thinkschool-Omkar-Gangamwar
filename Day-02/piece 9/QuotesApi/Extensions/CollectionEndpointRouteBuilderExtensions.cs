@@ -1,0 +1,121 @@
+using QuotesApi.Contracts;
+using QuotesApi.Domain;
+using QuotesApi.Repositories;
+using QuotesApi.Time;
+
+namespace QuotesApi.Extensions;
+
+/// <summary>
+/// Endpoints for the Collection aggregate. Each mutation follows the same three steps:
+/// load the aggregate, call ONE method on it (which enforces the rules or throws
+/// DomainException -> 400), save it. Endpoints never touch the item list directly.
+/// </summary>
+public static class CollectionEndpointRouteBuilderExtensions
+{
+    public static IEndpointRouteBuilder MapCollectionEndpoints(this IEndpointRouteBuilder app)
+    {
+        var group = app.MapGroup("/api/collections");
+
+        group.MapPost("/", async (
+            ICollectionRepository collections,
+            CreateCollectionRequest request,
+            CancellationToken ct) =>
+        {
+            // The constructor validates name and owner; invalid input throws DomainException.
+            var collection = new Collection(request.Name ?? string.Empty, request.OwnerId ?? string.Empty);
+
+            await collections.AddAsync(collection, ct);
+
+            return Results.Created($"/api/collections/{collection.Id}", ToResponse(collection));
+        });
+
+        group.MapGet("/{id:int}", async (
+            ICollectionRepository collections,
+            int id,
+            CancellationToken ct) =>
+        {
+            var collection = await collections.GetByIdAsync(id, ct);
+
+            if (collection is null)
+                return CollectionNotFound(id);
+
+            return Results.Ok(ToResponse(collection));
+        });
+
+        group.MapPost("/{id:int}/items", async (
+            ICollectionRepository collections,
+            IQuoteRepository quotes,
+            IClock clock,
+            int id,
+            AddCollectionItemRequest request,
+            CancellationToken ct) =>
+        {
+            var collection = await collections.GetByIdAsync(id, ct);
+
+            if (collection is null)
+                return CollectionNotFound(id);
+
+            // A quote is a separate aggregate: the collection only stores its id, so checking
+            // that the quote exists is the endpoint's job. Non-positive ids skip the lookup and
+            // are rejected by the aggregate itself with a 400.
+            if (request.QuoteId > 0 && await quotes.GetByIdAsync(request.QuoteId, ct) is null)
+            {
+                return Results.Problem(
+                    statusCode: StatusCodes.Status404NotFound,
+                    title: "Quote not found",
+                    detail: $"Quote {request.QuoteId} does not exist.");
+            }
+
+            // The time comes from the injected clock, not DateTime.UtcNow, so tests can fix it.
+            // The domain stores a UTC DateTime, hence .UtcDateTime.
+            collection.AddItem(request.QuoteId, clock.UtcNow.UtcDateTime); // throws DomainException if a rule breaks
+
+            await collections.UpdateAsync(collection, ct);
+
+            return Results.Ok(ToResponse(collection));
+        });
+
+        group.MapDelete("/{id:int}/items/{quoteId:int}", async (
+            ICollectionRepository collections,
+            int id,
+            int quoteId,
+            CancellationToken ct) =>
+        {
+            var collection = await collections.GetByIdAsync(id, ct);
+
+            if (collection is null)
+                return CollectionNotFound(id);
+
+            if (!collection.RemoveItem(quoteId))
+            {
+                return Results.Problem(
+                    statusCode: StatusCodes.Status404NotFound,
+                    title: "Quote not in collection",
+                    detail: $"Quote {quoteId} is not in collection {id}.");
+            }
+
+            await collections.UpdateAsync(collection, ct);
+
+            return Results.NoContent();
+        });
+
+        return app;
+    }
+
+    private static IResult CollectionNotFound(int id)
+    {
+        return Results.Problem(
+            statusCode: StatusCodes.Status404NotFound,
+            title: "Collection not found",
+            detail: $"Collection {id} does not exist.");
+    }
+
+    private static CollectionResponse ToResponse(Collection collection)
+    {
+        var items = collection.Items
+            .Select(item => new CollectionItemResponse(item.QuoteId, item.AddedAt))
+            .ToList();
+
+        return new CollectionResponse(collection.Id, collection.Name, collection.OwnerId, items);
+    }
+}
