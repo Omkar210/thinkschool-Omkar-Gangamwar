@@ -126,11 +126,62 @@ curl.exe -i -X POST http://localhost:5282/api/quotes -H "Authorization: Bearer $
 
 Expected: `HTTP/1.1 201 Created` with a `Location: /api/quotes/{id}` header.
 
-### Evidence (paste your real run here)
+### Evidence: real run against Entra ID (2026-12-09)
+
+Tenant and client IDs are shortened to their first 8 characters, and the token isn't shown:
+it was a working credential until it expired.
+
+**App registration** (`az ad app show`): single tenant (`AzureADMyOrg`), `requestedAccessTokenVersion: 2`,
+scope `access_as_user` enabled, Azure CLI `04b07795-8ddb-461a-bbee-02f9e1bf7b46` pre-authorized.
+
+**Token** from `az account get-access-token --resource api://b6ef0a49-…`, decoded claims:
 
 ```text
-<paste the curl.exe -i output here>
+iss : https://login.microsoftonline.com/8d51d819-…/v2.0
+aud : b6ef0a49-…            (the client ID: a v2 token)
+scp : access_as_user
+ver : 2.0
+tid : 8d51d819-…
 ```
+
+**API** started with `Entra__TenantId`, `Entra__ClientId`, `Entra__AppIdUri` set to that
+registration and a random `Jwt__SigningKey`, on `http://localhost:5282`:
+
+```text
+### 1. Entra-issued token
+$ curl.exe -s -i -X POST http://localhost:5282/api/quotes -H "Authorization: Bearer <entra access token>" -H "Content-Type: application/json" --data-binary "@quote.json"
+HTTP/1.1 201 Created
+Content-Type: application/json; charset=utf-8
+Date: Wed, 09 Dec 2026 05:25:35 GMT
+Server: Kestrel
+Location: /api/quotes/1
+Transfer-Encoding: chunked
+
+{"id":1,"author":"Grace Hopper","text":"The most dangerous phrase is: we have always done it this way."}
+
+### 2. No token
+$ curl.exe -s -i -X POST http://localhost:5282/api/quotes -H "Content-Type: application/json" --data-binary "@quote.json"
+HTTP/1.1 401 Unauthorized
+Content-Length: 0
+Date: Wed, 09 Dec 2026 05:25:35 GMT
+Server: Kestrel
+WWW-Authenticate: Bearer
+
+### 3. The same Entra token with one character of its signature changed
+$ curl.exe -s -i -X POST http://localhost:5282/api/quotes -H "Authorization: Bearer <tampered token>" -H "Content-Type: application/json" --data-binary "@quote.json"
+HTTP/1.1 401 Unauthorized
+Content-Length: 0
+Date: Wed, 09 Dec 2026 05:25:35 GMT
+Server: Kestrel
+WWW-Authenticate: Bearer error="invalid_token", error_description="The signature is invalid"
+
+### 4. Read it back (public endpoint)
+$ curl.exe -s http://localhost:5282/api/quotes/1
+{"id":1,"author":"Grace Hopper","text":"The most dangerous phrase is: we have always done it this way."}
+```
+
+Request 3 shows the API really verifies Entra's RSA signature with the keys it downloaded from
+`login.microsoftonline.com`. A token that only *looks* like an Entra token is refused.
 
 ## When it doesn't work
 

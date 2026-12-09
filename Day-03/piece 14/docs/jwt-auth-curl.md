@@ -6,8 +6,14 @@ The API will not start without a signing key (it checks at startup). The key is 
 is never in appsettings.json. Set it once with user-secrets, from the `QuotesApi` folder:
 
 ```powershell
-dotnet user-secrets set "Jwt:SigningKey" ([Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)))
+$keyBytes = New-Object byte[] 32
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($keyBytes)
+dotnet user-secrets set "Jwt:SigningKey" ([Convert]::ToBase64String($keyBytes))
 ```
+
+(Works in Windows PowerShell 5.1 and PowerShell 7. The shorter
+`[RandomNumberGenerator]::GetBytes(32)` exists only in PowerShell 7 / .NET Core, and in 5.1 it
+fails with "does not contain a method named 'GetBytes'".)
 
 There is no sign-up endpoint yet. In Development the API creates one user from these settings:
 
