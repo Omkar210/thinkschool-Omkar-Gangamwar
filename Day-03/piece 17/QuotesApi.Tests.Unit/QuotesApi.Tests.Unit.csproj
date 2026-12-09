@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <!-- This repo uses SHA-256 commit ids, which SourceLink rejects (same as QuotesApi.csproj). -->
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 7.x on purpose: FluentAssertions 8+ needs a paid licence for commercial use; 7.x is Apache 2.0. -->
+    <PackageReference Include="FluentAssertions" Version="7.2.2" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <!-- Test doubles (IClock, ILogger, IOwnedResource). BSD-3 licence. -->
+    <PackageReference Include="NSubstitute" Version="6.2.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Unit tests call QuotesApi classes directly: no web host, no database, no network. -->
+    <ProjectReference Include="..\QuotesApi\QuotesApi.csproj" />
+  </ItemGroup>
+
+</Project>
