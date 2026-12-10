@@ -15,9 +15,12 @@ permissions:
 
 env:
   # The piece this CI builds and tests. Move it forward when a new piece becomes current.
-  PROJECT_DIR: "Day-04/piece 21"
+  PROJECT_DIR: "Day-04/piece 22"
   # The job fails if merged line coverage (unit + integration) is below this.
   MIN_LINE_COVERAGE: 70
+  # ...or if the auth code alone (Auth/*, the auth extensions and contracts) is below this.
+  MIN_AUTH_LINE_COVERAGE: 80
+  AUTH_FILE_FILTERS: "+**/Auth/*;+**/Extensions/Auth*;+**/Contracts/AuthContracts.cs"
   DOTNET_NOLOGO: true
 
 jobs:
@@ -92,6 +95,23 @@ jobs:
           echo "Merged line coverage: ${coverage}% (minimum ${MIN_LINE_COVERAGE}%)"
           if awk -v c="$coverage" -v m="$MIN_LINE_COVERAGE" 'BEGIN { exit !(c < m) }'; then
             echo "::error::Line coverage ${coverage}% is below the required ${MIN_LINE_COVERAGE}%"
+            exit 1
+          fi
+
+      # The same merged data, filtered to the auth code, with its own (higher) bar: a well-tested
+      # rest of the API must not hide untested auth changes inside the overall number.
+      - name: Fail if auth code line coverage is below ${{ env.MIN_AUTH_LINE_COVERAGE }}%
+        run: |
+          dotnet reportgenerator \
+            "-reports:**/TestResults/*/coverage.cobertura.xml" \
+            "-targetdir:coverage-report/auth" \
+            "-reporttypes:JsonSummary;MarkdownSummaryGithub" \
+            "-filefilters:${AUTH_FILE_FILTERS}"
+          { echo; echo "## Auth code coverage"; cat coverage-report/auth/SummaryGithub.md; } >> "$GITHUB_STEP_SUMMARY"
+          coverage=$(jq '.summary.linecoverage' coverage-report/auth/Summary.json)
+          echo "Auth code line coverage: ${coverage}% (minimum ${MIN_AUTH_LINE_COVERAGE}%)"
+          if awk -v c="$coverage" -v m="$MIN_AUTH_LINE_COVERAGE" 'BEGIN { exit !(c < m) }'; then
+            echo "::error::Auth code line coverage ${coverage}% is below the required ${MIN_AUTH_LINE_COVERAGE}%"
             exit 1
           fi
 
