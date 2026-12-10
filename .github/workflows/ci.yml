@@ -15,7 +15,7 @@ permissions:
 
 env:
   # The piece this CI builds and tests. Move it forward when a new piece becomes current.
-  PROJECT_DIR: "Day-04/piece 23"
+  PROJECT_DIR: "Day-04/piece 24"
   # The job fails if merged line coverage (unit + integration) is below this.
   MIN_LINE_COVERAGE: 70
   # ...or if the auth code alone (Auth/*, the auth extensions and contracts) is below this.
