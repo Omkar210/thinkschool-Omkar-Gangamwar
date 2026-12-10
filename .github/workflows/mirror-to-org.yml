@@ -4,8 +4,9 @@
 # on a PC) and when a branch is deleted. Each run copies ALL branches and tags, so a skipped or
 # superseded run is caught up by the next one.
 #
-# Needs the secret ORG_MIRROR_TOKEN: a fine-grained personal access token with resource owner
-# thinkbridge-rnd, access to that one repository only, and "Contents: Read and write".
+# Pushes with a DEPLOY KEY: an SSH key added to the org repo only (Settings > Deploy keys, with
+# write access). Its private half is the secret ORG_MIRROR_DEPLOY_KEY. A deploy key reaches that
+# one repository and nothing else, and needs no org approval (unlike a fine-grained token).
 #
 # The org copy is a mirror: work happens HERE. Anything pushed directly to the org repo is
 # overwritten (force) or removed (prune) by the next run.
@@ -28,24 +29,31 @@ concurrency:
 
 env:
   TARGET_REPOSITORY: thinkbridge-rnd/thinkschool-Omkar-Gangamwar
+  TARGET_URL: git@github.com:thinkbridge-rnd/thinkschool-Omkar-Gangamwar.git
 
 jobs:
   mirror:
     # This file is copied into the org repo too. Only run it in the source repository; in the
-    # org repo it would have no token and would try to mirror the repo into itself.
+    # org repo it would have no key and would try to mirror the repo into itself.
     if: github.repository == 'Omkar210/thinkschool-Omkar-Gangamwar'
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
     steps:
-      - name: Check the mirror token is configured
+      - name: Set up the deploy key
         env:
-          MIRROR_TOKEN: ${{ secrets.ORG_MIRROR_TOKEN }}
+          DEPLOY_KEY: ${{ secrets.ORG_MIRROR_DEPLOY_KEY }}
         run: |
-          if [ -z "$MIRROR_TOKEN" ]; then
-            echo "::error::Secret ORG_MIRROR_TOKEN is not set (Settings > Secrets and variables > Actions)."
+          if [ -z "$DEPLOY_KEY" ]; then
+            echo "::error::Secret ORG_MIRROR_DEPLOY_KEY is not set (Settings > Secrets and variables > Actions)."
             exit 1
           fi
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/mirror_key && chmod 600 ~/.ssh/mirror_key
+          # GitHub's published ed25519 host key (fingerprint SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU,
+          # also returned by `gh api meta`). Pinned, so the job never trusts whatever server answers.
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > ~/.ssh/known_hosts
+          echo "GIT_SSH_COMMAND=ssh -i ~/.ssh/mirror_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts" >> "$GITHUB_ENV"
 
       # A bare clone fetches exactly refs/heads/* and refs/tags/*. Not --mirror: that would also
       # fetch GitHub's internal refs/pull/*, which another GitHub repo refuses to receive.
@@ -64,27 +72,20 @@ jobs:
       # "+" = force: the org copy always matches this repo, even after a force-push here.
       # --prune = a branch deleted here is deleted there.
       - name: Push them to ${{ env.TARGET_REPOSITORY }}
-        env:
-          MIRROR_TOKEN: ${{ secrets.ORG_MIRROR_TOKEN }}
         run: |
-          AUTH=$(printf 'x-access-token:%s' "$MIRROR_TOKEN" | base64 -w0)
-          echo "::add-mask::$AUTH"
-          git -C source.git -c http.extraheader="AUTHORIZATION: basic $AUTH" \
-            push --prune "https://github.com/${TARGET_REPOSITORY}.git" \
+          git -C source.git push --prune "$TARGET_URL" \
             '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
 
       - name: Verify the copy matches
-        env:
-          MIRROR_TOKEN: ${{ secrets.ORG_MIRROR_TOKEN }}
         run: |
-          AUTH=$(printf 'x-access-token:%s' "$MIRROR_TOKEN" | base64 -w0)
-          echo "::add-mask::$AUTH"
           git -C source.git for-each-ref --format='%(objectname) %(refname)' refs/heads refs/tags | sort > source.txt
-          git -c http.extraheader="AUTHORIZATION: basic $AUTH" \
-            ls-remote --heads --tags "https://github.com/${TARGET_REPOSITORY}.git" \
-            | awk '{ print $1" "$2 }' | grep -v '\^{}$' | sort > target.txt
+          git ls-remote --heads --tags "$TARGET_URL" | awk '{ print $1" "$2 }' | grep -v '\^{}$' | sort > target.txt
           if ! diff source.txt target.txt; then
             echo "::error::The org copy does not match this repository."
             exit 1
           fi
           echo "Mirror OK: $(wc -l < source.txt) refs identical in ${TARGET_REPOSITORY}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove the key from the runner
+        if: always()
+        run: rm -f ~/.ssh/mirror_key
