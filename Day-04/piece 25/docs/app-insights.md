@@ -91,21 +91,26 @@ because the endpoint is mapped under a route group.
 
 ## Alert: average response time of POST /api/quotes above 500 ms over 5 minutes
 
-Not created yet: it needs the e-mail address that should receive it. Commands, to run once the
-address is known (a log-search alert on the `requests` table, so it can filter by request name):
+Created on 10 Dec 2026, in the resource group, scoped to `appi-quotesapi`:
 
-```powershell
-az monitor action-group create -g rg-thinkschool-observability -n ag-quotesapi-email --short-name quotesapi `
-  --action email owner <ADDRESS>
+| Part | Value |
+|---|---|
+| Action group `ag-quotesapi-email` | e-mail receiver (the owner's address) |
+| Rule `alert-post-quotes-slow` | log-search alert, severity 2, evaluated every 5 min over a 5 min window |
+| Query | `requests \| where name == 'POST /api/quotes/' \| summarize avg_ms = avg(duration)` |
+| Condition | `avg_ms` GreaterThan 500 |
 
-az monitor scheduled-query create -g rg-thinkschool-observability -n alert-post-quotes-slow `
-  --scopes <app-insights-resource-id> --condition "avg_ms > 500" `
-  --condition-query "requests | where name == 'POST /api/quotes/' | summarize avg_ms = avg(duration)" `
-  --window-size 5m --evaluation-frequency 5m --severity 2 --action-groups <action-group-id>
-```
+Why a log-search alert and not a metric alert: the standard `requests/duration` metric has no
+per-endpoint dimension (its dimensions are result code, success, role name and similar), so a
+metric alert cannot say "only POST /api/quotes". The `az monitor metrics alert create` attempt
+with `request/name` was rejected by Azure for exactly that reason.
 
-(`az monitor scheduled-query` is a CLI extension; the portal path is Application Insights >
-Alerts > Create > Custom log search, with the same query.)
+The rule was created with `az rest` (a PUT of a `Microsoft.Insights/scheduledQueryRules`
+resource, API 2022-06-15), which needs no CLI extension. With no matching requests in a window
+the query returns no value, so a quiet period does not alert.
+
+Not tested: the alert has not been made to fire (that needs a 500 ms average, and the endpoint
+averages about 11 ms).
 
 ## Decisions and problems found while testing
 
