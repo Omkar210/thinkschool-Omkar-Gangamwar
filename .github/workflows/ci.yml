@@ -1,0 +1,115 @@
+# The repository's main CI: build, test and a coverage gate for the current Quotes API piece.
+# Runs on every push to any branch and on every pull request into main. The job name below,
+# "build-test-coverage", is the status check that main requires before a PR can merge.
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # The piece this CI builds and tests. Move it forward when a new piece becomes current.
+  PROJECT_DIR: "Day-04/piece 21"
+  # The job fails if merged line coverage (unit + integration) is below this.
+  MIN_LINE_COVERAGE: 70
+  DOTNET_NOLOGO: true
+
+jobs:
+  build-test-coverage:
+    name: build-test-coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ${{ env.PROJECT_DIR }}
+
+    steps:
+      # "checkout". Not actions/checkout: this repository uses SHA-256 object ids, and
+      # actions/checkout creates a SHA-1 repository, then fails with
+      # "couldn't find remote ref <64-char id>" (it broke the OrdersApi runs on 8 Dec).
+      - name: Checkout (SHA-256 repository)
+        working-directory: ${{ github.workspace }}
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          AUTH=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH" fetch --depth=1 origin "$GITHUB_REF"
+          git checkout --detach FETCH_HEAD
+          git log -1 --format='Checked out %H'
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore tools (ReportGenerator, pinned in dotnet-tools.json)
+        run: dotnet tool restore
+
+      - name: dotnet restore
+        run: dotnet restore QuotesApi.slnx
+
+      - name: dotnet build
+        run: dotnet build QuotesApi.slnx --configuration Release --no-restore
+
+      # The integration tests start SQL Server 2022 with Testcontainers on the runner's Docker.
+      - name: Pull SQL Server 2022 image
+        run: docker pull mcr.microsoft.com/mssql/server:2022-latest
+
+      # A failing test makes dotnet test exit non-zero, which fails this step and the job.
+      # No --results-directory: each test project writes its own TestResults/, so the two
+      # projects' test-results.trx files don't overwrite each other.
+      - name: dotnet test (with coverage)
+        run: >
+          dotnet test QuotesApi.slnx --configuration Release --no-build
+          --logger "trx;LogFileName=test-results.trx"
+          --logger "console;verbosity=normal"
+          --collect:"XPlat Code Coverage"
+          --settings coverage.runsettings
+
+      # Unit and integration tests cover the same API, so their two Cobertura files are merged
+      # into one result before the threshold is checked.
+      - name: Merge coverage reports
+        run: >
+          dotnet reportgenerator
+          "-reports:**/TestResults/*/coverage.cobertura.xml"
+          "-targetdir:coverage-report"
+          "-reporttypes:Html;Cobertura;JsonSummary;MarkdownSummaryGithub"
+
+      - name: Coverage summary on the run page
+        run: cat coverage-report/SummaryGithub.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Fail if line coverage is below ${{ env.MIN_LINE_COVERAGE }}%
+        run: |
+          coverage=$(jq '.summary.linecoverage' coverage-report/Summary.json)
+          echo "Merged line coverage: ${coverage}% (minimum ${MIN_LINE_COVERAGE}%)"
+          if awk -v c="$coverage" -v m="$MIN_LINE_COVERAGE" 'BEGIN { exit !(c < m) }'; then
+            echo "::error::Line coverage ${coverage}% is below the required ${MIN_LINE_COVERAGE}%"
+            exit 1
+          fi
+
+      # Uploaded even when tests or the gate fail, so the failure can be inspected.
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: ${{ env.PROJECT_DIR }}/**/TestResults/**/*.trx
+          if-no-files-found: warn
+
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: |
+            ${{ env.PROJECT_DIR }}/coverage-report/
+            ${{ env.PROJECT_DIR }}/**/TestResults/*/coverage.cobertura.xml
+          if-no-files-found: warn
