@@ -111,7 +111,17 @@ The fix:
 Run on their own, the strict check ("every EF span is directly under the request") passed. A
 production process has a single host and tracer provider.
 
-## See it yourself (not run here: needs the Jaeger image download)
+## In Jaeger
+
+A real login, run locally (`dotnet run`, Development, SQL Server container, Jaeger
+`jaegertracing/jaeger:latest`), trace `7bfef5348118877ab5eef893727eb2af`: 365 ms, 4 spans, depth 2.
+The EF SELECT took 13.9 ms, `verify-password` 247 ms (tags `user.id = 1`,
+`auth.password_valid = true`), the EF INSERT 16.7 ms. In this single-host process each SQL command is
+exactly one EF span. The Serilog line for the same request had the same TraceId.
+
+![Jaeger: POST /api/auth/login with nested EF Core and verify-password spans](jaeger-login-trace.jpg)
+
+## See it yourself
 
 ```powershell
 docker run --rm -d --name jaeger -p 16686:16686 -p 4317:4317 jaegertracing/jaeger:latest
