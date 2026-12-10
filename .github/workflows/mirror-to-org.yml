@@ -1,0 +1,90 @@
+# Keeps thinkbridge-rnd/thinkschool-Omkar-Gangamwar an exact, read-only copy of this repository.
+#
+# Runs on every push to any branch (including PR merges into main, which happen on GitHub, not
+# on a PC) and when a branch is deleted. Each run copies ALL branches and tags, so a skipped or
+# superseded run is caught up by the next one.
+#
+# Needs the secret ORG_MIRROR_TOKEN: a fine-grained personal access token with resource owner
+# thinkbridge-rnd, access to that one repository only, and "Contents: Read and write".
+#
+# The org copy is a mirror: work happens HERE. Anything pushed directly to the org repo is
+# overwritten (force) or removed (prune) by the next run.
+name: Mirror to thinkbridge-rnd
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["**"]
+  delete:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One mirror at a time, in order: two overlapping runs could otherwise push out of order.
+concurrency:
+  group: mirror-to-org
+  cancel-in-progress: false
+
+env:
+  TARGET_REPOSITORY: thinkbridge-rnd/thinkschool-Omkar-Gangamwar
+
+jobs:
+  mirror:
+    # This file is copied into the org repo too. Only run it in the source repository; in the
+    # org repo it would have no token and would try to mirror the repo into itself.
+    if: github.repository == 'Omkar210/thinkschool-Omkar-Gangamwar'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check the mirror token is configured
+        env:
+          MIRROR_TOKEN: ${{ secrets.ORG_MIRROR_TOKEN }}
+        run: |
+          if [ -z "$MIRROR_TOKEN" ]; then
+            echo "::error::Secret ORG_MIRROR_TOKEN is not set (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+
+      # A bare clone fetches exactly refs/heads/* and refs/tags/*. Not --mirror: that would also
+      # fetch GitHub's internal refs/pull/*, which another GitHub repo refuses to receive.
+      # git detects the SHA-256 object format from the server (actions/checkout can't).
+      - name: Fetch every branch and tag from this repository
+        env:
+          SOURCE_TOKEN: ${{ github.token }}
+        run: |
+          AUTH=$(printf 'x-access-token:%s' "$SOURCE_TOKEN" | base64 -w0)
+          echo "::add-mask::$AUTH"
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH" \
+            clone --bare "https://github.com/${GITHUB_REPOSITORY}.git" source.git
+          echo "Object format: $(git -C source.git rev-parse --show-object-format)"
+          echo "Branches: $(git -C source.git for-each-ref refs/heads | wc -l), tags: $(git -C source.git for-each-ref refs/tags | wc -l)"
+
+      # "+" = force: the org copy always matches this repo, even after a force-push here.
+      # --prune = a branch deleted here is deleted there.
+      - name: Push them to ${{ env.TARGET_REPOSITORY }}
+        env:
+          MIRROR_TOKEN: ${{ secrets.ORG_MIRROR_TOKEN }}
+        run: |
+          AUTH=$(printf 'x-access-token:%s' "$MIRROR_TOKEN" | base64 -w0)
+          echo "::add-mask::$AUTH"
+          git -C source.git -c http.extraheader="AUTHORIZATION: basic $AUTH" \
+            push --prune "https://github.com/${TARGET_REPOSITORY}.git" \
+            '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
+
+      - name: Verify the copy matches
+        env:
+          MIRROR_TOKEN: ${{ secrets.ORG_MIRROR_TOKEN }}
+        run: |
+          AUTH=$(printf 'x-access-token:%s' "$MIRROR_TOKEN" | base64 -w0)
+          echo "::add-mask::$AUTH"
+          git -C source.git for-each-ref --format='%(objectname) %(refname)' refs/heads refs/tags | sort > source.txt
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH" \
+            ls-remote --heads --tags "https://github.com/${TARGET_REPOSITORY}.git" \
+            | awk '{ print $1" "$2 }' | grep -v '\^{}$' | sort > target.txt
+          if ! diff source.txt target.txt; then
+            echo "::error::The org copy does not match this repository."
+            exit 1
+          fi
+          echo "Mirror OK: $(wc -l < source.txt) refs identical in ${TARGET_REPOSITORY}" >> "$GITHUB_STEP_SUMMARY"
