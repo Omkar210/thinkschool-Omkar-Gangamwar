@@ -67,14 +67,17 @@ public static class CollectionEndpointRouteBuilderExtensions
             if (collection is null)
                 return CollectionNotFound(id);
 
-            // INTENTIONALLY SLOW (Day 5 exercise, fixed in the next commit): one database query
-            // per item. A collection with 50 items costs 1 + 50 = 51 queries. This is the "N+1
-            // problem": 1 query for the list, then N more, one for each row in it.
+            // One query for all the quotes (it was one query per item: the N+1 problem). The
+            // database returns them in any order, so they are put back in the order they were
+            // added to the collection. An id whose quote is gone (soft-deleted) is skipped.
+            List<int> quoteIds = collection.Items.Select(item => item.QuoteId).ToList();
+            IReadOnlyList<Quote> loaded = await quotes.GetByIdsAsync(quoteIds, ct);
+            Dictionary<int, Quote> byId = loaded.ToDictionary(quote => quote.Id);
+
             var found = new List<QuoteResponse>();
-            foreach (CollectionItem item in collection.Items)
+            foreach (int quoteId in quoteIds)
             {
-                Quote? quote = await quotes.GetByIdAsync(item.QuoteId, ct);
-                if (quote is not null)
+                if (byId.TryGetValue(quoteId, out Quote? quote))
                     found.Add(new QuoteResponse(quote.Id, quote.Author, quote.Text));
             }
 

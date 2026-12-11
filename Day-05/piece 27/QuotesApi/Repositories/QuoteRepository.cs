@@ -29,6 +29,16 @@ public class QuoteRepository(QuotesDbContext db, ILogger<QuoteRepository> logger
             .FirstOrDefaultAsync(q => q.Id == id, ct);
     }
 
+    public async Task<IReadOnlyList<Quote>> GetByIdsAsync(IReadOnlyCollection<int> ids, CancellationToken ct)
+    {
+        // ids.Contains(...) becomes one "WHERE [Id] IN (...)" for the whole list, instead of one
+        // query per id. The soft-delete filter still applies.
+        return await db.Quotes
+            .AsNoTracking()
+            .Where(q => ids.Contains(q.Id))
+            .ToListAsync(ct);
+    }
+
     public async Task<Quote> AddAsync(Quote quote, CancellationToken ct)
     {
         db.Quotes.Add(quote);

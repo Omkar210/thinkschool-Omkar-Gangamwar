@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using QuotesApi.Data;
 using QuotesApi.Time;
 
 namespace QuotesApi.Tests.Integration;
@@ -8,7 +11,14 @@ namespace QuotesApi.Tests.Integration;
 /// <summary>GET /api/collections/{id}/quotes: the quotes in a collection, with their text.</summary>
 public sealed class CollectionQuotesEndpointTests : IDisposable
 {
-    private readonly QuotesApiFactory _factory = new(new SystemClock());
+    private readonly CountingCommandInterceptor _sql = new();
+    private readonly QuotesApiFactory _factory;
+
+    public CollectionQuotesEndpointTests()
+    {
+        _factory = new QuotesApiFactory(new SystemClock(), services =>
+            services.ConfigureDbContext<QuotesDbContext>(options => options.AddInterceptors(_sql)));
+    }
 
     [Fact]
     public async Task ReturnsTheQuotesWithTheirText_InTheOrderTheyWereAdded()
@@ -44,6 +54,28 @@ public sealed class CollectionQuotesEndpointTests : IDisposable
         JsonElement body = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
         string text = Assert.Single(body.GetProperty("quotes").EnumerateArray()).GetProperty("text").GetString()!;
         Assert.Equal("Keep me.", text);
+    }
+
+    [Fact]
+    public async Task TheNumberOfSqlCommands_DoesNotGrowWithTheNumberOfQuotes()
+    {
+        // Regression test for the N+1 found in Jaeger (51 SQL spans for a 50-quote collection).
+        // 20 quotes: the slow version sent 1 + 20 = 21 commands; the fix sends 2 (the collection,
+        // then all its quotes in one query).
+        HttpClient client = _factory.CreateAuthenticatedClient();
+        var quoteIds = new List<int>();
+        for (int i = 1; i <= 20; i++)
+            quoteIds.Add(await CreateQuoteAsync(client, $"Author {i}", $"Quote {i}."));
+        int collectionId = await CreateCollectionAsync(client, quoteIds.ToArray());
+
+        _sql.IsCounting = true;
+        HttpResponseMessage response = await client.GetAsync($"/api/collections/{collectionId}/quotes");
+        _sql.IsCounting = false;
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        int quotesInBody = JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty("quotes").GetArrayLength();
+        Assert.Equal(20, quotesInBody);
+        Assert.True(_sql.Commands.Count <= 2, $"expected at most 2 SQL commands, got {_sql.Commands.Count}:\n{string.Join("\n", _sql.Commands)}");
     }
 
     [Fact]
