@@ -1,0 +1,16 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2018-05-01/subscriptionDeploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "environmentName": { "value": "${AZURE_ENV_NAME}" },
+    "location": { "value": "${AZURE_LOCATION}" },
+    "sqlAdminPassword": { "value": "${SQL_ADMIN_PASSWORD}" },
+    "jwtSigningKey": { "value": "${JWT_SIGNING_KEY}" },
+    "entraTenantId": { "value": "${ENTRA_TENANT_ID=11111111-1111-1111-1111-111111111111}" },
+    "entraClientId": { "value": "${ENTRA_CLIENT_ID=22222222-2222-2222-2222-222222222222}" },
+    "entraAppIdUri": { "value": "${ENTRA_APP_ID_URI=api://22222222-2222-2222-2222-222222222222}" },
+    "apiImageName": { "value": "${SERVICE_API_IMAGE_NAME=}" },
+    "existingEnvironmentName": { "value": "${EXISTING_ENVIRONMENT_NAME=}" },
+    "existingEnvironmentResourceGroup": { "value": "${EXISTING_ENVIRONMENT_RESOURCE_GROUP=}" }
+  }
+}
