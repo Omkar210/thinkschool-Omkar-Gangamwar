@@ -9,6 +9,7 @@
 | [01-schema-and-seed.sql](01-schema-and-seed.sql) | Scratch database shaped like `Quotes`, `Collections`, `CollectionItems`, with deliberate ties |
 | [02-ranking.sql](02-ranking.sql) | `ROW_NUMBER`, `RANK`, `DENSE_RANK` |
 | [03-lag-lead-running-total.sql](03-lag-lead-running-total.sql) | `LAG`, `LEAD`, running totals and the frame trap |
+| [04-quote-gaps.sql](04-quote-gaps.sql) | Exercise: per author, each quote with a running count and the gap in days since the previous quote |
 
 ## How to run it
 
@@ -21,7 +22,7 @@ docker run -d --name joins-lab -e ACCEPT_EULA=Y -e "MSSQL_SA_PASSWORD=Lab!Passw0
 Wait about 20 seconds, then:
 
 ```powershell
-foreach ($f in "01-schema-and-seed","02-ranking","03-lag-lead-running-total") {
+foreach ($f in "01-schema-and-seed","02-ranking","03-lag-lead-running-total","04-quote-gaps") {
   docker cp "$f.sql" joins-lab:/tmp/$f.sql
   docker exec joins-lab /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "Lab!Passw0rd#7" -b -W -i /tmp/$f.sql
 }
@@ -31,7 +32,9 @@ Clean up with `docker rm -f joins-lab`. In Git Bash, set `MSYS_NO_PATHCONV=1` fi
 
 ## Why these tables
 
-`Quotes` has no timestamp, so `LAG` and a running total have nothing to order by. `CollectionItems.AddedAt` is the only real time column in the schema (it records when a quote was added to a collection), so the time-based queries use it. The seed has ties on purpose: Marcus and Seneca both have 3 visible quotes, and two pairs of items share the exact same `AddedAt`.
+The real `Quotes` table has no timestamp, so `LAG` and a running total have nothing to order by. `CollectionItems.AddedAt` is the only real time column in the schema (it records when a quote was added to a collection), so `03-lag-lead-running-total.sql` uses it. The seed has ties on purpose: Marcus and Seneca both have 3 visible quotes, and two pairs of items share the exact same `AddedAt`.
+
+The exercise in `04-quote-gaps.sql` needs a date per quote, so the lab's `Quotes` table has one extra column, **`CreatedAtUtc`, which the real table does not have**. Using this query on the real database needs an EF Core migration to add it, and old rows would have no true date to back-fill.
 
 ## Results
 
@@ -55,6 +58,46 @@ Keeping zero-quote authors with a `LEFT JOIN` adds Epictetus with count 0, `RANK
 | 5 | 12-03 10:30 | 3 | 3 |
 
 **Gaps between adds** with `LAG` (collection 1): `NULL`, 0, 49, 94 and 10 hours.
+
+## Exercise: quote gaps per author (`04-quote-gaps.sql`)
+
+Each visible quote with a running count and the gap in days since the same author's previous quote:
+
+```sql
+SELECT
+    q.Author, q.Id, q.CreatedAtUtc,
+    COUNT(*) OVER (PARTITION BY q.Author ORDER BY q.CreatedAtUtc, q.Id
+                   ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS QuoteNumber,
+    DATEDIFF(DAY,
+             LAG(q.CreatedAtUtc) OVER (PARTITION BY q.Author ORDER BY q.CreatedAtUtc, q.Id),
+             q.CreatedAtUtc) AS DaysSincePrevious
+FROM dbo.Quotes AS q
+WHERE q.IsDeleted = 0
+ORDER BY q.Author, q.CreatedAtUtc, q.Id;
+```
+
+The file also returns `PreviousQuoteAt` and `ElapsedDays`. Output (9 visible rows of 12 seeded):
+
+| Author | Id | CreatedAtUtc | QuoteNumber | DaysSincePrevious | ElapsedDays |
+|---|---|---|---|---|---|
+| Ada Lovelace | 6 | 11-05 15:30 | 1 | NULL | NULL |
+| Lao Tzu | 3 | 11-03 12:00 | 1 | NULL | NULL |
+| Lao Tzu | 10 | 11-03 12:00 | 2 | 0 | 0.00 |
+| Marcus Aurelius | 1 | 11-01 08:00 | 1 | NULL | NULL |
+| Marcus Aurelius | 5 | 11-04 08:00 | 2 | 3 | 3.00 |
+| Marcus Aurelius | 9 | 11-11 08:00 | 3 | 7 | 7.00 |
+| Seneca | 2 | 11-02 09:00 | 1 | NULL | NULL |
+| Seneca | 7 | 11-06 23:50 | 2 | 4 | 4.62 |
+| Seneca | 11 | 11-07 00:10 | 3 | 1 | 0.01 |
+
+What the seed proves:
+
+- **Marcus's deleted quote** (Id 12, dated between Ids 5 and 9) is ignored: quote 9 shows a 7-day gap from quote 5, not 4 days.
+- **Lao Tzu's tie:** two quotes at the same instant get numbers 1 and 2 and a gap of 0, because `Id` breaks the tie.
+- **Seneca, Ids 7 and 11:** 20 minutes apart across midnight shows 1 calendar day, but only 0.01 elapsed days. `DATEDIFF(DAY)` counts midnights crossed.
+- **Ada:** one quote, so the gap is `NULL`, not an error. **Epictetus:** only deleted quotes, so absent.
+
+Why a window function: `LAG` reads the previous row of the same author in one pass. The alternative, a self join or correlated subquery looking up "the previous quote" per row, is the slow shape from piece 34. Dropping `WHERE IsDeleted = 0` counts deleted quotes and lets them become "previous"; dropping `Id` from the `ORDER BY` or the `ROWS` frame lets Lao Tzu's two quotes tie on `QuoteNumber`.
 
 ## Backend concept
 
@@ -134,5 +177,7 @@ Answer in your own words, then we review before moving on.
 
 - Small seed data only; no performance measurement of window functions (including `RANGE` versus `ROWS`).
 - Running totals are per collection and count items (`SUM(1)`), because the schema has no numeric measure to total.
-- `LAG`/`LEAD` use `AddedAt`, which records when a quote joined a collection, not when it was written.
+- `LAG`/`LEAD` in `03-lag-lead-running-total.sql` use `AddedAt`, which records when a quote joined a collection, not when it was written.
+- `04-quote-gaps.sql` uses `CreatedAtUtc`, a column that exists only in this lab and not in the real `Quotes` table.
+- Author is free text, so spelling variants ("Seneca", "L. Seneca") count as different authors.
 - No C# or API code changed in this piece.
