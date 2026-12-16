@@ -60,16 +60,22 @@ Expected on Azure: `is_read_committed_snapshot_on = 1`.
 
 ## 4. What should differ from Docker
 
-| Experiment | Docker default (RCSI off) | Azure default (RCSI on) |
+| Experiment | Docker (RCSI off) | Azure (measured, RCSI default) |
 |---|---|---|
-| Dirty read at `READ UNCOMMITTED` | sees 500 | sees 500 (same) |
-| Dirty read at `READ COMMITTED` | B waits about 12 seconds, reads 1000 | B does not wait, reads 1000 |
-| Non-repeatable read at `READ COMMITTED` | happens | still happens |
-| Phantom at `REPEATABLE READ` | happens | happens |
-| Phantom at `SERIALIZABLE` | B waits | B waits (same) |
+| Dirty read at `READ UNCOMMITTED` | B read 500.00 in 0 ms | B read 500.00 in 2 ms |
+| Dirty read at `READ COMMITTED` | B waited 10,258 ms, read 1000.00 | B read 1000.00 in 0 ms, no wait |
+| Non-repeatable read at `READ COMMITTED` | A read 1000 then 1100; B waited 5 ms | A read 1000 then 1100; B finished in 3.1 s (its own 3 s delay, no wait) |
+| Non-repeatable read at `REPEATABLE READ` | A read 1000 twice; B waited 2,473 ms | A read 1000 twice; B took 9.2 s (3 s own delay, about 6 s waiting for A) |
+| Phantom at `REPEATABLE READ` | A counted 3 then 4 | not run on Azure |
+| Phantom at `SERIALIZABLE` | B waited 5,601 ms | not run on Azure |
 
-The Docker column was measured (see README). The Azure column is the expected result from the same
-setting (`07-rcsi-azure-behaviour.sql` Section 1 reproduces it on Docker); write down what you actually see.
+Azure timings for the dirty-read rows come from the sqlcmd runs (B prints its own wait). The
+non-repeatable-read rows come from the portal Query editor, which shows only total run time, so
+B's total includes its 3-second `WAITFOR`.
+
+The one number that changed on Azure is the `READ COMMITTED` dirty-read wait (about 10 seconds on
+Docker, 0 ms on Azure). That is consistent with Azure's default row versioning, but I did not capture
+the `is_read_committed_snapshot_on` value on the Azure database, so the setting itself is inferred, not shown.
 
 ## 5. Clean up (stops all charges)
 

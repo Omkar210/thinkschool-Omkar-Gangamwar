@@ -179,5 +179,5 @@ A: More locks held longer means more waiting, lower throughput and more deadlock
 
 - Timing uses `WAITFOR DELAY`, so you must start B within about two seconds of A. Start both quickly or increase the delays.
 - Only the three read anomalies are shown. `SNAPSHOT` isolation, lost updates and write skew are not demonstrated.
-- The Azure column in `AZURE.md` is the expected result from RCSI; it was reproduced here on Docker by switching RCSI on, not on a real Azure database.
+- Azure results in `AZURE.md` are measured on a real Azure SQL Database for the dirty read and non-repeatable read; the phantom read was not run on Azure. The `is_read_committed_snapshot_on` value on the Azure database was not captured, so RCSI being on is inferred from the 0 ms `READ COMMITTED` read.
 - No C# changed, so no .NET build or tests were run.
