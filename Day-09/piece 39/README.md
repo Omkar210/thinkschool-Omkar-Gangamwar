@@ -57,6 +57,9 @@ docker exec iso-lab /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "Lab!Pas
 
 Open two PowerShell tabs. In each experiment, start tab 1 (session A) and then tab 2 (session B) within
 about two seconds. B waits 3 seconds on its own so A is already inside its transaction.
+A must still be running when B reads. If you let A finish before starting B, B reads the final committed
+value (1000) and no anomaly shows. A holds its transaction for 10 to 15 seconds, so B has a window of
+roughly 3 to 10 seconds after A starts.
 
 Experiment 1, dirty read. Repeat tab 2 with `READ UNCOMMITTED`, then `READ COMMITTED`:
 
