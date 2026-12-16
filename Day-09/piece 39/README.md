@@ -19,7 +19,7 @@ Lock evidence from `06-lock-evidence.sql` after a plain `SELECT` inside a transa
 |---|---|---|
 | `READ COMMITTED` | none | reader lets go at once, so a later change slips in |
 | `REPEATABLE READ` | 3 `S` key locks | the 3 rows it read are frozen, but new rows can still be inserted |
-| `SERIALIZABLE` | 5 `RangeS-S` key locks | the rows and the gaps between them are frozen, so inserts are blocked too |
+| `SERIALIZABLE` | `RangeS-S` key locks (5 on a fresh database, 8 after many resets) | the rows and the gaps between them are frozen, so inserts are blocked too. The count varies with how many index entries sit in or next to the range (my guess: leftover ghost rows from earlier deletes; not verified). The lock mode is what matters |
 
 With `READ_COMMITTED_SNAPSHOT` ON (Azure's default), `READ COMMITTED` read 1000 in 0 ms with no wait,
 and the non-repeatable read still happened (1000 then 1100).
@@ -171,7 +171,7 @@ A: More locks held longer means more waiting, lower throughput and more deadlock
 
 1. In experiment 1, why did B read 1000 at `READ COMMITTED` and not 500? What did it do first?
 2. A transaction at `REPEATABLE READ` selects Alice, and B tries to update Bob. Does B wait? Why?
-3. Why did `SERIALIZABLE` show 5 range locks for only 3 matching rows?
+3. Why did `SERIALIZABLE` show more range locks (5 for me, 8 for you) than the 3 matching rows?
 4. With RCSI on, B no longer waits at `READ COMMITTED`. Why does the non-repeatable read still happen?
 5. Which anomaly would still need `SERIALIZABLE` even if you set `REPEATABLE READ` everywhere?
 
