@@ -3,8 +3,35 @@
 Assignment: show identity resolution, when entities are tracked and not tracked, and the read-path win of
 `AsNoTracking()`. Measure time and allocations on a 10,000-row read with and without tracking.
 
-Status: Phases 1 to 3 of 4 done (project and seed; identity resolution and tracked vs not tracked; the
-10,000-row measurement). Phase 4 (final summary and quiz) is listed below as not run yet.
+Status: all 4 phases done (project and seed; identity resolution and tracked vs not tracked; the 10,000-row
+measurement; final summary, quiz and limits). Nothing is pushed or merged yet.
+
+## The exercise answer in one place
+
+**The two query variants**
+```csharp
+// Tracking (the default): every returned entity goes into the change tracker.
+List<Quote> tracked = context.Quotes.ToList();
+
+// No tracking: the entities are returned and EF Core forgets them.
+List<Quote> untracked = context.Quotes.AsNoTracking().ToList();
+```
+
+**Timing and allocation difference** (10,000 rows, Release build, median of 20 runs, SQL Server 2022 in Docker on
+the same PC, .NET 10.0.404, EF Core 10.0.0; final end-to-end run):
+
+| | Tracking | `AsNoTracking()` | Difference |
+|---|---|---|---|
+| Time | 60.5 ms | 45.8 ms | 76% of tracking, about 15 ms faster |
+| Allocated | 11.57 MB | 6.12 MB | 53% of the bytes, 5.45 MB less |
+| Memory held while the context is alive | 7.31 MB | 4.09 MB | tracker keeps about 3.2 MB |
+| Entities in the change tracker | 10,000 | 0 | |
+
+Across four separate runs of the whole command, `AsNoTracking()` took 76% to 84% of the tracking time. The
+allocation figures were identical in every run. Times vary by machine; record your own.
+
+**When I would NOT use `AsNoTracking()`:** when I read an entity in order to change it and call `SaveChanges()`,
+because an untracked entity is invisible to the change tracker and the edit is silently lost.
 
 ## Test and result log
 
@@ -25,7 +52,8 @@ passed. "Not run" means it has not been run, not that it passed.
 | 3 | Tracking query tracks 10,000 entities, both no-tracking variants track 0 | same command | passed: 10000, 0, 0 |
 | 3 | `AsNoTracking` allocates fewer bytes than tracking (median) | same command | passed: 6.12 MB against 11.57 MB |
 | 3 | Time, allocations, Gen0 GCs, retained memory, three variants | same command, 3 separate runs | measured: see "Phase 3 results"; `Summary: 4 passed, 0 failed` in all 3 runs |
-| 4 | Final summary and quiz | not run | |
+| 4 | Final end-to-end run on a fresh container, Release build: `seed`, `tracking`, `measure` | the three commands in order | `seed` 10,000 rows, exit 0; `tracking` 17 passed 0 failed, exit 0; `measure` 4 passed 0 failed, exit 0 |
+| 4 | Final summary, mentor Q&A, playbook, quiz, limits | written in this README | the quiz is for you to answer; none of it is graded or run |
 
 ## Known warnings
 
@@ -300,8 +328,49 @@ key) and tracks changes until `commit()`. `session.query(...)` returns tracked o
 The closest read-only habit is querying columns instead of full entities, or using `expunge`/detached objects.
 EF Core makes the choice explicit per query with `AsNoTracking()`.
 
-## Limitations (so far)
+## If this happens to you (playbook)
 
+| Symptom | Likely cause | What to do |
+|---|---|---|
+| `SaveChanges()` returns 0 after I edited an entity | the entity came from an `AsNoTracking()` query (or a projection), so it is not tracked | read it with a tracking query, or `Attach` it before the edit. Log the SQL (`LogTo`) to confirm no `UPDATE` ran. |
+| A re-query shows my unsaved edit, not the database value | identity resolution: the tracked object wins | expected. Use `AsNoTracking()` for a fresh read, or a new context, or `entry.Reload()`. |
+| Memory grows in a long-running service | one long-lived `DbContext` keeps every entity it ever read | use a short-lived context (per request or per unit of work); in batch jobs call `ChangeTracker.Clear()` between batches. |
+| Read endpoint is slow | tracking may be part of it, but the database is often the real cost | look at the SQL and the plan first; measure with and without `AsNoTracking()` before claiming a win. |
+| Duplicate objects for one row in a no-tracking query with joins or `Include` | plain `AsNoTracking()` does not do identity resolution | use `AsNoTrackingWithIdentityResolution()`, and accept that it costs about as much as tracking (Phase 3). |
+| My benchmark gives odd numbers | Debug build, no warm-up, one run, or garbage left from the last run | Release build, warm up, repeat, report the median, and check any number that looks impossible. |
+
+## Quiz (answer in your own words; answers are not in this file)
+
+1. In one context you query row 7 twice with tracking. How many SQL commands run, and how many objects do you get?
+2. You edit a tracked entity and then run `Where(q => q.Id == 7).ToList()` again before saving. Which `Text` do you see?
+3. Why did `AsNoTracking()` plus `SaveChanges()` return 0 and raise no error?
+4. After `Attach(entity)` you change one property. Which columns appear in the `UPDATE`? What changes if you use `Update(entity)`?
+5. The three variants send identical SQL. Where does the 5.45 MB difference come from?
+6. Why is `AsNoTrackingWithIdentityResolution()` not cheaper than tracking in the table?
+7. A query returns 20 rows. Would you expect to see the same relative saving? What would you check first?
+8. Which number in the Phase 3 table would you trust more across machines, time or allocated bytes, and why?
+
+## Limitations
+
+- Measured on one development PC with SQL Server in Docker on the same machine. There is no network latency, so
+  the database part is small and the client-side saving looks larger than it would against a remote server.
+- One table, one row shape (about 277 bytes of `Text`, six columns), no navigation properties, no `Include`. Wider
+  rows, many columns or joins change the numbers; I did not test them.
+- Synchronous `ToList()` only. `ToListAsync()` was not measured.
+- Time is noisy (single runs from about 38 to 127 ms); only the median of 20 runs is reported, and only allocation
+  is asserted by the program.
+- `AsNoTrackingWithIdentityResolution()` was measured on a query with no duplicate rows, so its identity map never
+  had a hit; a join with duplicates could behave differently.
+- I used `GC.GetTotalAllocatedBytes(precise: true)` and a hand-written loop, not BenchmarkDotNet, to avoid adding a
+  package. It is good enough for a 20-percent effect on a 10,000-row read; it is not a substitute for a benchmark
+  library when differences are small.
 - Seeding drops and recreates the `TrackingLab` database each time; it is meant only for a throwaway server.
 - The Docker container password is the lab password for local containers only.
-- Numbers for Phases 2 to 4 do not exist yet.
+- The `System.Security.Cryptography.Pkcs` 9.0.4 vulnerability warnings (see "Known warnings") are still open.
+
+## Cleanup
+
+```powershell
+docker rm -f track-lab
+Remove-Item Env:TRACKINGLAB_CONNECTION
+```
