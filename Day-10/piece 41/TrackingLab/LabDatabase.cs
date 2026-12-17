@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Logging;
 
 namespace TrackingLab;
 
@@ -13,7 +15,11 @@ public static class LabDatabase
 
     public const int SeedRowCount = 10_000;
 
-    public static LabDbContext CreateContext()
+    /// <param name="sqlCapture">
+    /// Optional. When given, the SQL text of every command this context runs is recorded in it.
+    /// Logging has its own cost, so the measurement phase passes null.
+    /// </param>
+    public static LabDbContext CreateContext(SqlCapture? sqlCapture = null)
     {
         string? connectionString = Environment.GetEnvironmentVariable(ConnectionVariableName);
         if (string.IsNullOrWhiteSpace(connectionString))
@@ -22,11 +28,19 @@ public static class LabDatabase
                 $"Set the {ConnectionVariableName} environment variable first (see the README).");
         }
 
-        DbContextOptions<LabDbContext> options = new DbContextOptionsBuilder<LabDbContext>()
-            .UseSqlServer(connectionString)
-            .Options;
+        DbContextOptionsBuilder<LabDbContext> builder = new DbContextOptionsBuilder<LabDbContext>()
+            .UseSqlServer(connectionString);
 
-        return new LabDbContext(options);
+        if (sqlCapture is not null)
+        {
+            // Only the "command executed" event, at Information level: one message per SQL command.
+            builder.LogTo(
+                sqlCapture.Record,
+                new[] { RelationalEventId.CommandExecuted },
+                LogLevel.Information);
+        }
+
+        return new LabDbContext(builder.Options);
     }
 
     /// <summary>
