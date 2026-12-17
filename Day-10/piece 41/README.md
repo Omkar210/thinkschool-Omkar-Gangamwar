@@ -3,8 +3,8 @@
 Assignment: show identity resolution, when entities are tracked and not tracked, and the read-path win of
 `AsNoTracking()`. Measure time and allocations on a 10,000-row read with and without tracking.
 
-Status: Phases 1 and 2 of 4 done (project and seed; identity resolution and tracked vs not tracked).
-Phases 3 and 4 are listed below as not run yet.
+Status: Phases 1 to 3 of 4 done (project and seed; identity resolution and tracked vs not tracked; the
+10,000-row measurement). Phase 4 (final summary and quiz) is listed below as not run yet.
 
 ## Test and result log
 
@@ -20,7 +20,11 @@ passed. "Not run" means it has not been run, not that it passed.
 | 2 | Tracked vs not tracked, states, `SaveChanges` behaviour (5 scenarios, 11 checks) | `dotnet run -- tracking` | passed: 11 of 11 |
 | 2 | Whole `tracking` command, run twice in a row | `dotnet run -- tracking` | `Summary: 17 passed, 0 failed` both times, exit code 0 |
 | 2 | Demos leave the data unchanged | SQL after the runs: rows with `Text LIKE 'Edited%'` | 0 of 10,000 (every edit ran in a rolled-back transaction) |
-| 3 | 10k read: time, allocations, Gen0 GCs, three variants | not run | |
+| 3 | All three variants send identical SQL | `dotnet run -c Release -- measure` | passed (after fixing my own parser, see "Bugs found in my measurement code") |
+| 3 | Every measured run read exactly 10,000 rows | same command | passed: 60 runs checked |
+| 3 | Tracking query tracks 10,000 entities, both no-tracking variants track 0 | same command | passed: 10000, 0, 0 |
+| 3 | `AsNoTracking` allocates fewer bytes than tracking (median) | same command | passed: 6.12 MB against 11.57 MB |
+| 3 | Time, allocations, Gen0 GCs, retained memory, three variants | same command, 3 separate runs | measured: see "Phase 3 results"; `Summary: 4 passed, 0 failed` in all 3 runs |
 | 4 | Final summary and quiz | not run | |
 
 ## Known warnings
@@ -46,6 +50,7 @@ the lab should use the same package versions as the API. Before shipping the rea
 | `TrackingLab/SqlCapture.cs` | records the SQL text of each command EF Core runs, so demos can prove which SQL a call produced |
 | `TrackingLab/IdentityResolutionDemo.cs` | Phase 2: one row = one object per context |
 | `TrackingLab/TrackedVsNotTrackedDemo.cs` | Phase 2: what is tracked, what `SaveChanges` does with each kind of entity |
+| `TrackingLab/ReadMeasurement.cs` | Phase 3: the 10,000-row measurement (time, allocated bytes, GC counts, retained memory) |
 
 ## How to run Phase 1
 
@@ -160,6 +165,133 @@ A: The entity probably came from an `AsNoTracking()` query, so the context does 
 
 **Q: Why not always use `Update()`?**
 A: It marks every column modified, so every save sends the whole row, and it hides which fields really changed.
+
+## Phase 3: the two query variants
+
+```csharp
+// Variant 1: default, tracking. Every returned entity goes into the change tracker.
+List<Quote> tracked = context.Quotes.ToList();
+
+// Variant 2: no tracking. The entities are returned and EF Core forgets them.
+List<Quote> untracked = context.Quotes.AsNoTracking().ToList();
+
+// Variant 3 (extra): no tracking, but one object per primary key inside this one query's result.
+List<Quote> untrackedWithIdentity = context.Quotes.AsNoTrackingWithIdentityResolution().ToList();
+```
+
+All three send the same SQL (checked by the program):
+`SELECT [q].[Id], [q].[Author], [q].[CreatedAtUtc], [q].[IsDeleted], [q].[OwnerId], [q].[Text] FROM [Quotes] AS [q]`.
+So the whole difference is client-side work after the rows arrive.
+
+## Phase 3: how to run it
+
+Use a Release build. A Debug build is slower and allocates differently, and the program warns you if you forget.
+
+```powershell
+cd "Day-10/piece 41/TrackingLab"
+dotnet run -c Release -- measure
+```
+
+It takes about a minute. Expected: a results table and `Summary: 4 passed, 0 failed`. The time column will differ on
+your machine; the allocation and tracked-entity columns should be almost identical to mine.
+
+## Phase 3 results (measured)
+
+Machine: my development PC, SQL Server 2022 in Docker on the same computer (so network time is close to zero),
+.NET 10.0.404, EF Core 10.0.0, Release build. Each cell is the median of 20 runs after 3 warm-up runs. Each run
+creates a new `DbContext`, reads all 10,000 rows with a synchronous `ToList()` and measures the whole thing.
+
+| Variant | Median time (ms) | Allocated (MB) | Gen0 GCs | Gen1 / Gen2 GCs | Entities tracked |
+|---|---|---|---|---|---|
+| Tracking (default) | 56.3 to 60.6 | 11.57 | 1 | 0 / 0 | 10,000 |
+| `AsNoTracking()` | 43.8 to 50.8 | 6.12 | 1 | 0 / 0 | 0 |
+| `AsNoTrackingWithIdentityResolution()` | 59.7 to 69.6 | 11.58 | 2 | 0 / 0 | 0 |
+
+The time cells show the lowest and highest median of three separate runs of the whole command (60.6, 56.3, 57.8 for
+tracking; 50.8, 43.8, 44.3 for `AsNoTracking`; 69.6, 60.5, 59.7 for identity resolution). Allocation figures were the
+same in all three runs.
+
+Relative to the tracking query:
+
+| Variant | Time | Allocated bytes |
+|---|---|---|
+| `AsNoTracking()` | 84%, 78%, 77% of tracking (three runs); about 10 to 14 ms faster | 53% (5.45 MB less) |
+| `AsNoTrackingWithIdentityResolution()` | 115%, 107%, 103% of tracking | 100% (no saving) |
+
+Memory still held while the context and the 10,000-entity list are alive (median of 5 runs, the same in every run
+of the command to within 0.01 MB):
+
+| Variant | Memory held |
+|---|---|
+| Tracking (default) | 7.31 MB |
+| `AsNoTracking()` | 4.09 MB (the 10,000 `Quote` objects themselves) |
+| `AsNoTrackingWithIdentityResolution()` | 4.09 MB |
+
+The change tracker itself keeps about 3.2 MB for these 10,000 entities: roughly 340 bytes per tracked entity
+(entry object plus property snapshot), on top of the entities.
+
+## What the Phase 3 numbers teach
+
+- **Tracking costs memory and time on every row you read.** For 10,000 rows of this shape, tracking allocated
+  about 1.9 times as many bytes and took roughly 20 to 30 percent longer, and it keeps about 3.2 MB alive until the
+  context is disposed.
+- **The saving is client-side only.** The SQL is identical, so the database does the same work. If the query is slow
+  because of the database (a scan, a missing index), `AsNoTracking()` will not fix it.
+- **The win scales with the number of rows.** Here it is roughly 10 to 14 ms and 5.5 MB per 10,000 rows. For a query that
+  returns 20 rows the difference is too small to measure; use it as a habit for read-only queries, not as a headline
+  optimisation.
+- **`AsNoTrackingWithIdentityResolution()` is not a free middle option.** It allocated as much as the tracking query and
+  was not faster, because it builds a temporary identity map for the duration of the query. Use it only when
+  one query result can contain the same row several times (for example joins and `Include`) and you need them to be
+  one object each, but you still do not want a tracker.
+- **Allocation is more trustworthy than time.** The allocation figures were the same in every run. The time figures
+  moved by several milliseconds between runs and single runs ranged from about 38 to 119 ms, so the program asserts
+  only allocation and prints time without asserting it.
+
+## Bugs found in my measurement code (and fixed before reporting)
+
+The first run of `measure` printed two wrong results. They are recorded here because the lesson is part of the work.
+
+1. **The identical-SQL check failed.** The check compared log messages that contained the command duration
+   (`Executed DbCommand (36ms)`), which differs between runs. The parser now keeps only the SQL lines. The three
+   variants do send identical SQL.
+2. **The retained-memory figure for `AsNoTracking()` was 0.02 MB.** That is impossible for 10,000 entities. The
+   measurement loop was in one method, and an unoptimised method can keep the previous iteration's list reachable while
+   the next baseline is taken, so the entities were counted as "already there". Each run now happens in its own
+   `NoInlining` method. The corrected figure is 4.09 MB.
+
+## When NOT to use `AsNoTracking()` (the one line for the exercise)
+
+Do not use it when you will modify the entities you just read and call `SaveChanges()`: untracked entities are
+invisible to the change tracker, so the edit is silently lost (Phase 2, check B).
+
+## What if I change X? (Phase 3)
+
+These rows are expectations from how EF Core works. I did not measure any of them in this lab; try them yourself
+and compare with the table above.
+
+| Change | Result |
+|---|---|
+| Read 100 rows instead of 10,000 | the absolute difference shrinks to well under a millisecond; hard to measure |
+| Read only `Id` and `Author` with `Select` | the `Select` projection is already untracked, so `AsNoTracking()` adds nothing (and the SQL reads fewer columns, the larger win) |
+| Run in Debug | slower, and the allocation numbers differ; the program prints a warning |
+| Put the database on another server | database time grows, so the percentage saved by `AsNoTracking()` shrinks |
+| Use `ToListAsync()` | similar allocations plus the async state machine; I used the synchronous call so the counters stay clean |
+| Keep one `DbContext` open and read many times | the tracker keeps growing; call `ChangeTracker.Clear()` or use a new context |
+
+## Interview questions (Phase 3)
+
+**Q: What does `AsNoTracking()` actually save?**
+A: The client-side bookkeeping: a tracker entry and a property snapshot per entity, plus the identity lookup. In my test that was about 5.5 MB of allocations and 10 to 14 ms for 10,000 rows. The SQL does not change.
+
+**Q: When would you not use it?**
+A: When you read an entity in order to change it and save it. The change tracker is how `SaveChanges()` finds the change.
+
+**Q: A teammate puts `AsNoTracking()` on every query "for speed". What do you say?**
+A: It is a good default for read-only endpoints, but measure first for small queries, and make sure no code path reads an entity with it and then edits and saves that entity. Also check that the real cost is not in the database.
+
+**Q: Why did you report the median and not the average?**
+A: Single runs varied from 38 to 119 ms. One slow run (a GC pause, another process) would drag an average; the median ignores it.
 
 ## Python comparison
 
