@@ -158,6 +158,32 @@ public static class ClientEvaluationDemo
             "an untranslatable Where throws; EF Core does not filter it in memory behind your back",
             message != null && message.Contains("could not be translated"),
             "so this kind of mistake cannot stay silent");
+
+        // THE FIX: write the same condition inline with operators EF Core can translate (here: modulo).
+        SqlCapture fixedSql = new();
+        List<int> luckyIds;
+        using (LabDbContext context = LabDatabase.CreateContext(fixedSql))
+        {
+            luckyIds = context.Quotes.Where(q => q.Id % 7 == 0).Select(q => q.Id).ToList();
+        }
+
+        // The C# method is still useful as a check: it is the answer key for the same rule.
+        int expectedLuckyCount = Enumerable.Range(1, LabDatabase.QuoteCount).Count(IsLuckyNumber);
+
+        Console.WriteLine();
+        Console.WriteLine("  2. THE FIX: the same rule written inline as q.Id % 7 == 0");
+        Console.WriteLine($"    {fixedSql.SqlOnly(0)}");
+        Console.WriteLine();
+
+        Checks.Check(
+            "fix: the rule written with translatable operators becomes SQL",
+            fixedSql.SqlOnly(0).Contains("WHERE") && fixedSql.SqlOnly(0).Contains("% 7 = 0"),
+            "the database does the filtering");
+
+        Checks.Check(
+            "fix: it returns the same rows my C# method selects",
+            luckyIds.Count == expectedLuckyCount && luckyIds.All(IsLuckyNumber),
+            $"{luckyIds.Count} ids, expected {expectedLuckyCount}");
     }
 
     // ---- 3. Client evaluation EF Core does allow: the last Select ----------------------------------------------
@@ -198,6 +224,38 @@ public static class ClientEvaluationDemo
             sql.SqlOnly(0).Contains("[q].[Id]") && sql.SqlOnly(0).Contains("[q].[Text]")
                 && !sql.SqlOnly(0).Contains("[Notes]") && !sql.SqlOnly(0).Contains("[AuthorId]"),
             "this is harmless: the rows are already filtered and narrow");
+
+        // THE TRAP: pass the whole ENTITY to the C# method. EF Core cannot know which properties the method reads,
+        // so it fetches every column of Quote, including the wide [Notes].
+        SqlCapture wideSql = new();
+        List<string> wideLabels;
+        using (LabDbContext context = LabDatabase.CreateContext(wideSql))
+        {
+            wideLabels = context.Quotes
+                .Where(q => q.OwnerId == ownerId)
+                .Select(q => MakeLabelFromEntity(q))
+                .ToList();
+        }
+
+        Console.WriteLine();
+        Console.WriteLine("  3. THE TRAP: the same method taking the whole Quote entity");
+        Console.WriteLine($"    {wideSql.SqlOnly(0)}");
+        Console.WriteLine();
+
+        Checks.Check(
+            "trap: passing the whole entity to the C# method fetches every column, including [Notes]",
+            wideSql.SqlOnly(0).Contains("[q].[Notes]") && wideSql.SqlOnly(0).Contains("[q].[AuthorId]"),
+            "EF Core cannot see which properties a C# method reads, so it asks for all of them");
+
+        Checks.Check(
+            "trap: the labels are identical to the narrow version, only the SQL is wider",
+            wideLabels.OrderBy(label => label).SequenceEqual(labels.OrderBy(label => label)),
+            "pass the two values the method needs (id, text), not the entity");
+    }
+
+    private static string MakeLabelFromEntity(Quote quote)
+    {
+        return MakeLabel(quote.Id, quote.Text);
     }
 
     // ---- Cost of the accident ----------------------------------------------------------------------------------

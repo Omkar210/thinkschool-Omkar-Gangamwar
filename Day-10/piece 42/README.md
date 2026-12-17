@@ -5,8 +5,51 @@ entities and rewrite it with `.Select(x => new Dto { ... })` so the SQL fetches 
 accidental client-side evaluation. Exercise to paste: the original SQL, the projected query and its leaner SQL,
 and the client-side evaluation that was caught and fixed.
 
-Status: Phases 1 to 3 of 4 done (project, seed, SQL logging; whole entities vs projection; accidental
-client-side evaluation). Phase 4 (final summary, quiz, limits) is listed below as not run yet.
+Status: all 4 phases done (project, seed, SQL logging; whole entities vs projection; accidental client-side
+evaluation and the two other client-evaluation behaviours; final summary, quiz, limits). Nothing is pushed or
+merged yet.
+
+## The exercise answer in one place
+
+**1. The original SQL EF Core generated** (whole entities with `Include`, 11 columns):
+```sql
+SELECT [q].[Id], [q].[AuthorId], [q].[CreatedAtUtc], [q].[IsDeleted], [q].[Notes], [q].[OwnerId], [q].[Text], [a].[Id], [a].[Biography], [a].[Country], [a].[Name]
+FROM [Quotes] AS [q]
+INNER JOIN [Authors] AS [a] ON [q].[AuthorId] = [a].[Id]
+WHERE [q].[IsDeleted] = CAST(0 AS bit)
+ORDER BY [q].[Id]
+```
+
+**2. The projected query and its leaner SQL** (4 columns):
+```csharp
+context.Quotes
+    .Where(q => !q.IsDeleted)
+    .OrderBy(q => q.Id)
+    .Select(q => new QuoteListItemDto
+    {
+        Id = q.Id,
+        Text = q.Text,
+        AuthorName = q.Author.Name,
+        CreatedAtUtc = q.CreatedAtUtc
+    })
+    .ToList();
+```
+```sql
+SELECT [q].[Id], [q].[Text], [a].[Name] AS [AuthorName], [q].[CreatedAtUtc]
+FROM [Quotes] AS [q]
+INNER JOIN [Authors] AS [a] ON [q].[AuthorId] = [a].[Id]
+WHERE [q].[IsDeleted] = CAST(0 AS bit)
+ORDER BY [q].[Id]
+```
+Measured on my machine for 10,000 rows (Release build, SQL Server in Docker on the same PC): estimated payload
+22.34 MB against 2.95 MB (13%), client allocation 23.61 MB against 6.00 MB, time about 300 to 430 ms against
+about 50 to 65 ms (several runs; times vary by machine and run).
+
+**3. The client-side evaluation I caught and fixed:** a source typed `IEnumerable<Quote>` followed by
+`.Where(q => q.OwnerId == ownerId)` sent `SELECT ... FROM [Quotes] AS [q]` with no `WHERE`, so EF Core read
+10,000 rows to return 198. Typing it `IQueryable<Quote>` gives `... WHERE [q].[OwnerId] = @ownerId` and 198 rows
+read: 0.50 MB instead of about 19.6 MB allocated, and about 17 to 21 times faster. I caught it because the log had
+no `WHERE` although the C# had a filter, and because rows read (10,000) far exceeded rows returned (198).
 
 ## Test and result log
 
@@ -44,8 +87,13 @@ the run named in the row. Nothing in this table is an expectation.
 | 3 | A C# method in the final `Select` runs on the client, the filter stays in SQL | same command | passed (after the same fix) |
 | 3 | That `Select` fetches only `[Id]` and `[Text]` | same command | passed |
 | 3 | The fix allocates fewer bytes than the accident (median of 10 runs) | same command | passed: 0.50 MB against 19.60 MB |
-| 3 | Whole `clienteval` command | same command | first run: 7 passed, 2 failed (my check, not EF Core); then 3 runs in a row: `Summary: 9 passed, 0 failed`, exit code 0 each time |
-| 4 | Final end-to-end run | | not run |
+| 3 | Untranslatable `Where` fixed: `q.Id % 7 == 0` becomes `WHERE [q].[Id] % 7 = 0` | same command | passed (added after you asked me to sort out the other behaviours) |
+| 3 | That fix returns the same rows as my C# method | same command | passed: 1,428 ids, expected 1,428 |
+| 3 | Trap: passing the whole `Quote` entity to the C# method in `Select` fetches every column including `[Notes]` | same command | passed |
+| 3 | Trap: labels identical to the narrow version, only the SQL is wider | same command | passed |
+| 3 | Whole `clienteval` command | same command | first run (9 checks): 7 passed, 2 failed (my check, not EF Core); then 3 runs: `9 passed, 0 failed`; after adding the 4 checks above: `13 passed, 0 failed` in 3 runs, exit code 0 each time |
+| 4 | Final end-to-end run on a fresh container, Release build, in order: `seed`, `logging`, `projection`, `clienteval` (twice) | the commands in order | `seed` 500 authors and 10,000 quotes, exit 0; `logging` 4 passed; `projection` 12 passed; `clienteval` 13 passed both times; all exit code 0, 0 failed |
+| 4 | Final summary, mentor Q&A, playbook, quiz, limits | written in this README | the quiz is for you to answer; none of it is graded or run |
 
 ## Known warnings
 
@@ -302,19 +350,80 @@ the seeded data, so it should match mine after `seed`. Times differ on your mach
 |---|---|---|
 | Rows read from the database | 10,000 | 198 |
 | Rows returned | 198 | 198 |
-| Allocated (median of 10 runs) | 19.60 MB | 0.50 MB |
-| Time (median of 10 runs) | 156 to 167 ms | 8.5 to 9.3 ms |
+| Allocated (median of 10 runs) | 19.60 to 19.90 MB | 0.50 MB |
+| Time (median of 10 runs) | 150 to 179 ms | 8.5 to 9.8 ms |
 
-The time range is the lowest and highest median over 3 runs of the whole command. Allocation figures were the same
-in every run. The fix was about 17 to 19 times faster on my machine (database on the same PC; against a
+The ranges are the lowest and highest median over 8 runs of the whole command (5 before and 3 after I added the
+sections below). The fix allocated 0.50 MB every time; the accident allocated 19.60 MB in six runs and 19.90 MB in
+two, so allocation is stable to within about 2 percent, not identical. The fix was about 17 to 21 times faster on my
+machine (database on the same PC; against a
 remote database the accident would also send 10,000 rows over the network, which I did not measure).
 
-Other two behaviours shown by the demo:
+The other two behaviours, in brief (the next section explains them and shows the fixes):
 
 | Case | What happened |
 |---|---|
 | `Where(q => IsLuckyNumber(q.Id))`, my own C# method | `InvalidOperationException: The LINQ expression 'DbSet<Quote>() .Where(q => ClientEvaluationDemo.IsLuckyNumber(q.Id))' could not be translated` |
 | `Select(q => MakeLabel(q.Id, q.Text))`, my own C# method in the final `Select` | allowed; SQL was `SELECT [q].[Id], [q].[Text] FROM [Quotes] AS [q] WHERE [q].[OwnerId] = @ownerId`; `MakeLabel` ran in C# for the 198 returned rows |
+
+## Phase 3: the other two behaviours, sorted out
+
+### Behaviour 2: a `Where` that calls my own C# method throws
+
+```csharp
+private static bool IsLuckyNumber(int id) => id % 7 == 0;
+
+context.Quotes.Where(q => IsLuckyNumber(q.Id)).ToList();   // throws
+```
+```
+InvalidOperationException: The LINQ expression 'DbSet<Quote>() .Where(q => ClientEvaluationDemo.IsLuckyNumber(q.Id))' could not be translated
+```
+EF Core turns the lambda into SQL by reading its expression tree. It has no way to turn a call to my C# method into
+SQL, so it refuses. This is the safe behaviour: the mistake cannot stay silent.
+
+**Fix: write the rule inline with operators EF Core knows.**
+```csharp
+context.Quotes.Where(q => q.Id % 7 == 0).Select(q => q.Id).ToList();
+```
+```sql
+SELECT [q].[Id] FROM [Quotes] AS [q] WHERE [q].[Id] % 7 = 0
+```
+It returned 1,428 ids, the same number my C# method selects when run over ids 1 to 10,000 (the program checks both
+the count and that every returned id satisfies the C# rule). Options when the rule cannot be written inline:
+use `EF.Functions` methods that EF Core does translate (for example `EF.Functions.Like`), move the rule into
+a database function or view, or fetch a narrowed result first and only then call `AsEnumerable()` on purpose.
+
+### Behaviour 3: a C# method in the final `Select` runs on the client
+
+```csharp
+.Select(q => MakeLabel(q.Id, q.Text))
+```
+```sql
+SELECT [q].[Id], [q].[Text] FROM [Quotes] AS [q] WHERE [q].[OwnerId] = @ownerId
+```
+This is allowed. EF Core fetched the two columns that go into the call and ran `MakeLabel` in C# for the 198 rows
+that came back. The filter still ran in SQL, so it is harmless here.
+
+**The trap: pass the whole entity to the method.**
+```csharp
+.Select(q => MakeLabelFromEntity(q))      // method takes a Quote
+```
+```sql
+SELECT [q].[Id], [q].[AuthorId], [q].[CreatedAtUtc], [q].[IsDeleted], [q].[Notes], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q] WHERE [q].[OwnerId] = @ownerId
+```
+EF Core cannot see which properties a C# method reads, so it fetched every column, including the wide `[Notes]`.
+The labels were identical to the narrow version (the program checks that); only the SQL got wider.
+**Fix:** pass the values the method needs (`MakeLabel(q.Id, q.Text)`), not the entity. This is the same lesson as
+Phase 2, arriving through a method call.
+
+### Summary of the three client-evaluation cases
+
+| Case | EF Core behaviour | Danger | What to do |
+|---|---|---|---|
+| Type becomes `IEnumerable` / `AsEnumerable()` / `ToList()` before `Where` | silently runs the rest in C# | high: reads the whole table | keep `IQueryable` until the last step; check the SQL for a `WHERE` |
+| Own C# method inside `Where` | throws `could not be translated` | none: it cannot stay silent | write the rule inline or use a translatable `EF.Functions` method |
+| Own C# method inside the final `Select` | runs in C# on the fetched rows | low, unless you pass the whole entity | pass only the needed values; check the SELECT list |
 
 ## Bugs found in my test code (and fixed before reporting)
 
@@ -380,8 +489,48 @@ SQLAlchemy has `create_engine(url, echo=True)`, which prints every SQL statement
 equivalent; keep both off in production. `Select(x => new Dto { ... })` corresponds to selecting columns with `select(Quote.id, Quote.text)` instead of
 loading the whole ORM object.
 
-## Limitations (so far)
+## If this happens to you (playbook)
 
+| Symptom | Likely cause | What to do |
+|---|---|---|
+| Endpoint is slow, result is correct | the query left SQL early, or it fetches columns it does not need | log the SQL. Look for a missing `WHERE`, and a long `SELECT` list with wide columns. |
+| C# has a filter but the logged SQL has no `WHERE` | `IEnumerable` variable or return type, `AsEnumerable()` or `ToList()` before the filter | keep the type `IQueryable` until the last step; return `IQueryable` from query helpers or apply the filter inside them. |
+| Rows materialized is far larger than rows returned | same as above | count `ChangeTracker.Entries()` (tracking query) or log the SQL, as `clienteval` does. |
+| `InvalidOperationException ... could not be translated` | own C# method, or an unsupported expression, inside `Where` / `OrderBy` | rewrite with operators EF Core knows, use `EF.Functions`, or filter in SQL first and call `AsEnumerable()` on a small result on purpose. |
+| `SELECT` list contains columns the screen never shows (`[Notes]`, `[Biography]`) | whole entities, `Include`, or an entity passed to a C# method inside `Select` | `Select` into a DTO with only the needed values. |
+| `AsNoTracking()` made the `Include` query use more memory | no identity resolution: one object per row for the related entity | project into a DTO, or use `AsNoTrackingWithIdentityResolution()` if you really need entities. |
+| Parameter values missing from the log (`'?'`) | default logging hides them | enable `EnableSensitiveDataLogging()` only in development, never in production. |
+
+## Quiz (answer in your own words; answers are not in this file)
+
+1. The C# has `.Where(q => q.OwnerId == 7)` and the log shows no `WHERE`. Name two code patterns that could cause it.
+2. Why does the `IEnumerable` version return the correct result, and so hide the bug?
+3. `Where(q => IsLuckyNumber(q.Id))` throws, but `Select(q => MakeLabel(q.Id, q.Text))` works. Why the difference?
+4. `Select(q => MakeLabelFromEntity(q))` fetched `[Notes]`. Why, and how do you fix it?
+5. Why did `AsNoTracking()` plus `Include` allocate more than the tracking version in Phase 2?
+6. The projection needed no `Include`. Where did the `JOIN` come from?
+7. When is it correct to call `AsEnumerable()`?
+8. Why is `EnableSensitiveDataLogging()` development-only?
+
+## Limitations
+
+- Measured on one development PC with SQL Server in Docker on the same machine. There is no network latency, so
+  the "send less data" benefit is under-stated and the CPU parts look larger than against a remote server.
+- The payload size is an estimate (sum of `DATALENGTH` of the selected columns), not a network capture.
+- One schema (two tables, a required relationship), synchronous queries only; `ToListAsync()` was not measured.
+- Time is noisy (medians of 10 runs vary by 10 to 30 percent between runs); allocation is steadier but not
+  identical between runs (the accident's 19.60 MB was 19.90 MB in some runs).
+- The client-evaluation demo covers `IEnumerable` typing, an untranslatable `Where`, and a C# method in the final
+  `Select`. I did not test `AsEnumerable()` and `ToList()` before `Where` separately; the "what if" tables list those
+  as expectations.
+- I checked EF Core 10.0.0 behaviour only. I did not test other versions.
 - Seeding drops and recreates the `ProjectionLab` database each time; it is meant only for a throwaway server.
 - The Docker container password is the lab password for local containers only.
-- Numbers and SQL comparisons for Phases 2 to 4 do not exist yet.
+- The `System.Security.Cryptography.Pkcs` 9.0.4 vulnerability warnings (see "Known warnings") are still open.
+
+## Cleanup
+
+```powershell
+docker rm -f proj-lab
+Remove-Item Env:PROJECTIONLAB_CONNECTION
+```
