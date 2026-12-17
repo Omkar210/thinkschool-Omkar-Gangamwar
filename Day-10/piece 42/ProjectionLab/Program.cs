@@ -4,10 +4,11 @@ using ProjectionLab;
 //   seed      drop and recreate the lab database, insert 500 authors and 10,000 quotes
 //   count     print the number of rows in each table
 //   logging   show how EF Core logs the SQL it sends, with and without sensitive data logging
+//   projection  whole-entity query vs Select into a DTO: SQL compared, payload and cost measured (use -c Release)
 
 if (args.Length == 0)
 {
-    Console.WriteLine("Usage: dotnet run -- seed | count | logging");
+    Console.WriteLine("Usage: dotnet run -- seed | count | logging | projection");
     return 2;
 }
 
@@ -30,8 +31,14 @@ switch (args[0])
         Console.WriteLine($"Summary: {Checks.Passed} passed, {Checks.Failed} failed");
         return Checks.Failed == 0 ? 0 : 1;
 
+    case "projection":
+        ProjectionDemo.Run();
+        Console.WriteLine();
+        Console.WriteLine($"Summary: {Checks.Passed} passed, {Checks.Failed} failed");
+        return Checks.Failed == 0 ? 0 : 1;
+
     default:
-        Console.WriteLine("Usage: dotnet run -- seed | count | logging");
+        Console.WriteLine("Usage: dotnet run -- seed | count | logging | projection");
         return 2;
 }
 
