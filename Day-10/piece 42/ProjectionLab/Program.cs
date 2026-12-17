@@ -5,10 +5,11 @@ using ProjectionLab;
 //   count     print the number of rows in each table
 //   logging   show how EF Core logs the SQL it sends, with and without sensitive data logging
 //   projection  whole-entity query vs Select into a DTO: SQL compared, payload and cost measured (use -c Release)
+//   clienteval  accidental client-side evaluation caught from the SQL log, fixed, and measured (use -c Release)
 
 if (args.Length == 0)
 {
-    Console.WriteLine("Usage: dotnet run -- seed | count | logging | projection");
+    Console.WriteLine("Usage: dotnet run -- seed | count | logging | projection | clienteval");
     return 2;
 }
 
@@ -37,8 +38,14 @@ switch (args[0])
         Console.WriteLine($"Summary: {Checks.Passed} passed, {Checks.Failed} failed");
         return Checks.Failed == 0 ? 0 : 1;
 
+    case "clienteval":
+        ClientEvaluationDemo.Run();
+        Console.WriteLine();
+        Console.WriteLine($"Summary: {Checks.Passed} passed, {Checks.Failed} failed");
+        return Checks.Failed == 0 ? 0 : 1;
+
     default:
-        Console.WriteLine("Usage: dotnet run -- seed | count | logging | projection");
+        Console.WriteLine("Usage: dotnet run -- seed | count | logging | projection | clienteval");
         return 2;
 }
 

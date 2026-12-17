@@ -5,8 +5,8 @@ entities and rewrite it with `.Select(x => new Dto { ... })` so the SQL fetches 
 accidental client-side evaluation. Exercise to paste: the original SQL, the projected query and its leaner SQL,
 and the client-side evaluation that was caught and fixed.
 
-Status: Phases 1 and 2 of 4 done (project, seed, SQL logging; whole entities vs projection). Phases 3 and 4 are
-listed below as not run yet.
+Status: Phases 1 to 3 of 4 done (project, seed, SQL logging; whole entities vs projection; accidental
+client-side evaluation). Phase 4 (final summary, quiz, limits) is listed below as not run yet.
 
 ## Test and result log
 
@@ -35,7 +35,16 @@ the run named in the row. Nothing in this table is an expectation.
 | 2 | Tracking shares 1 `Author` object per author, `AsNoTracking` makes 1 per row | same command | passed: 500 against 10,000 distinct objects |
 | 2 | Projection allocates fewer bytes than both whole-entity variants (median of 10 runs) | same command | passed: 6.00 MB against 23.61 MB and 31.23 MB |
 | 2 | Whole `projection` command | same command | first run: 11 passed, 0 failed (before I added the Author-object check); then 3 runs in a row: `Summary: 12 passed, 0 failed`, exit code 0 each time |
-| 3 | Client-side evaluation caught and fixed | | not run |
+| 3 | Accident (`IEnumerable<Quote>` then `Where`): SQL has no `WHERE` | `dotnet run -c Release -- clienteval` | passed |
+| 3 | Accident: EF Core read all 10,000 rows to return 198 | same command | passed: rows read 10,000, rows returned 198 |
+| 3 | Fix (`IQueryable<Quote>`): SQL has `WHERE [q].[OwnerId] = @ownerId` | same command | passed (after fixing my own check, see "Bugs found in my test code") |
+| 3 | Fix: EF Core reads only the 198 matching rows | same command | passed |
+| 3 | Accident and fix return exactly the same quotes | same command | passed |
+| 3 | A `Where` that calls my own C# method throws `could not be translated` | same command | passed |
+| 3 | A C# method in the final `Select` runs on the client, the filter stays in SQL | same command | passed (after the same fix) |
+| 3 | That `Select` fetches only `[Id]` and `[Text]` | same command | passed |
+| 3 | The fix allocates fewer bytes than the accident (median of 10 runs) | same command | passed: 0.50 MB against 19.60 MB |
+| 3 | Whole `clienteval` command | same command | first run: 7 passed, 2 failed (my check, not EF Core); then 3 runs in a row: `Summary: 9 passed, 0 failed`, exit code 0 each time |
 | 4 | Final end-to-end run | | not run |
 
 ## Known warnings
@@ -55,9 +64,10 @@ override it in this lab. Before shipping the API, check for a patched EF Core pa
 | `ProjectionLab/LabDatabase.cs` | creates contexts (optionally with SQL logging) and seeds 500 authors and 10,000 quotes |
 | `ProjectionLab/SqlCapture.cs` | records the SQL EF Core executes; separates the SQL text from the duration and parameter line |
 | `ProjectionLab/Checks.cs` | pass/fail recorder; the program exits with code 1 if any check fails |
-| `ProjectionLab/Program.cs` | command line: `seed`, `count`, `logging`, `projection` (more commands in later phases) |
+| `ProjectionLab/Program.cs` | command line: `seed`, `count`, `logging`, `projection`, `clienteval` |
 | `ProjectionLab/QuoteListItemDto.cs` | Phase 2: the four values a quote list screen shows |
 | `ProjectionLab/ProjectionDemo.cs` | Phase 2: the same screen written three ways; SQL captured, compared and measured |
+| `ProjectionLab/ClientEvaluationDemo.cs` | Phase 3: the accidental client-side evaluation, the fix, what EF Core refuses to do silently |
 
 ## How to run Phase 1
 
@@ -236,6 +246,133 @@ A: When you will modify and save them, or when the code really uses most of the 
 Same as loading full ORM objects in SQLAlchemy (`session.query(Quote).options(joinedload(Quote.author))`) versus
 selecting only the columns you need (`session.query(Quote.id, Quote.text, Author.name)`). Pydantic or a plain
 dataclass plays the role of the DTO.
+
+## Phase 3: the client-side evaluation I caught
+
+Client-side evaluation means work that should run in SQL Server runs in C# instead. What EF Core really does
+(since EF Core 3.0), which I confirmed with the demo:
+
+- A filter it cannot translate **throws**. It does not filter in memory behind your back.
+- A C# method inside the **final** `Select` is allowed and runs in C# on rows already fetched.
+- The silent, expensive accident is **leaving the database query by accident**: typing the source as `IEnumerable`
+  (or calling `AsEnumerable()` / `ToList()`) before the `Where`.
+
+**The accident** (compiles without a warning, returns the right result):
+```csharp
+IEnumerable<Quote> allQuotes = context.Quotes;                    // typed as IEnumerable
+List<Quote> mine = allQuotes.Where(q => q.OwnerId == ownerId).ToList();
+```
+`Where` on an `IEnumerable` is `Enumerable.Where` (a C# delegate), not `Queryable.Where` (an expression EF Core can
+translate). SQL EF Core sent, copied from the log:
+```sql
+SELECT [q].[Id], [q].[AuthorId], [q].[CreatedAtUtc], [q].[IsDeleted], [q].[Notes], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+```
+No `WHERE`. EF Core read 10,000 rows (counted as tracked entities) to return 198.
+
+**The fix:** type the source as `IQueryable<Quote>` (or just chain `context.Quotes.Where(...)`):
+```csharp
+IQueryable<Quote> allQuotes = context.Quotes;
+List<Quote> mine = allQuotes.Where(q => q.OwnerId == ownerId).ToList();
+```
+```sql
+SELECT [q].[Id], [q].[AuthorId], [q].[CreatedAtUtc], [q].[IsDeleted], [q].[Notes], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[OwnerId] = @ownerId
+```
+EF Core read 198 rows. Both versions returned exactly the same 198 quotes, so the result alone never shows the bug.
+
+**How I caught it:** two signs, both mechanical. (1) The logged SQL has no `WHERE` although the C# has a filter.
+(2) The number of rows EF Core materialized (10,000) is far larger than the number returned (198).
+
+## Phase 3: how to run it
+
+```powershell
+cd "Day-10/piece 42/ProjectionLab"
+dotnet run -- seed
+dotnet run -c Release -- clienteval
+```
+
+Expected: the three SQL sections, `PASS` lines and `Summary: 9 passed, 0 failed`. The owner count (198) comes from
+the seeded data, so it should match mine after `seed`. Times differ on your machine.
+
+## Phase 3 results (measured, same setup as Phase 2)
+
+| | Accident (filter in C#) | Fix (filter in SQL) |
+|---|---|---|
+| Rows read from the database | 10,000 | 198 |
+| Rows returned | 198 | 198 |
+| Allocated (median of 10 runs) | 19.60 MB | 0.50 MB |
+| Time (median of 10 runs) | 156 to 167 ms | 8.5 to 9.3 ms |
+
+The time range is the lowest and highest median over 3 runs of the whole command. Allocation figures were the same
+in every run. The fix was about 17 to 19 times faster on my machine (database on the same PC; against a
+remote database the accident would also send 10,000 rows over the network, which I did not measure).
+
+Other two behaviours shown by the demo:
+
+| Case | What happened |
+|---|---|
+| `Where(q => IsLuckyNumber(q.Id))`, my own C# method | `InvalidOperationException: The LINQ expression 'DbSet<Quote>() .Where(q => ClientEvaluationDemo.IsLuckyNumber(q.Id))' could not be translated` |
+| `Select(q => MakeLabel(q.Id, q.Text))`, my own C# method in the final `Select` | allowed; SQL was `SELECT [q].[Id], [q].[Text] FROM [Quotes] AS [q] WHERE [q].[OwnerId] = @ownerId`; `MakeLabel` ran in C# for the 198 returned rows |
+
+## Bugs found in my test code (and fixed before reporting)
+
+The first run of `clienteval` printed `7 passed, 2 failed`. Both failures were my check, not EF Core.
+
+- I had written the owner id as a `static readonly` field, and my check looked for `WHERE [q].[OwnerId] = @...`.
+  The log showed `WHERE [q].[OwnerId] = 7`: EF Core pasted the field's value into the SQL as a literal instead of
+  sending a parameter. A value captured from a method parameter or local variable is sent as a parameter
+  (`@ownerId`), which is how an id from a real HTTP request arrives. I changed the query methods to take
+  `int ownerId` as a parameter and the checks then matched.
+- The printed exception message showed only its first line (`The LINQ expression 'DbSet<Quote>()`), because the
+  message spans several lines. It now prints the part up to `could not be translated` on one line.
+
+## What the Phase 3 code teaches
+
+- **Where the query stops being a query.** An `IQueryable` is a description of SQL. An `IEnumerable` is a sequence
+  already in memory. Once the type becomes `IEnumerable`, or `ToList()` / `AsEnumerable()` runs, every later
+  `Where`, `Select` or `OrderBy` runs in C#.
+- **The accident hides in method signatures.** A helper that returns `IEnumerable<Quote>` from a `DbSet`, or a
+  repository method with that return type, gives every caller a silent full-table read.
+- **EF Core protects the common case but not this one.** An untranslatable method inside `Where` throws, so it cannot
+  stay silent. Changing the type to `IEnumerable` is perfectly legal C#, so nothing warns you.
+- **A C# method in the final `Select` is fine when the rows are already filtered and narrow.** Prove it from the SQL
+  (`WHERE` present, only the needed columns), as the demo does.
+- **Same result, very different cost.** Both versions returned the same 198 quotes. Only the log and the row
+  count show the difference, so check the SQL when you review a query.
+
+## What if I change X? (Phase 3)
+
+These rows are expectations from how EF Core works. I did not measure them in this lab; try them yourself.
+
+| Change | Result |
+|---|---|
+| Use `AsEnumerable()` before `Where` instead of the `IEnumerable` variable | the same accident: no `WHERE`, every row read |
+| Call `ToList()` and then `Where` | the same accident, plus the list of all rows is built first |
+| Put `OrderBy` or `Take` after `AsEnumerable()` | they also run in C#: the database sorts nothing and `Take(10)` still reads every row |
+| Filter on an index column in the accident version | the SQL has no `WHERE`, so no index can help |
+| Call my own method in `Where` after `AsEnumerable()` | it compiles and runs, because it is now LINQ to Objects |
+
+## Interview questions (Phase 3)
+
+**Q: What is client-side evaluation in EF Core?**
+A: Part of a query running in C# instead of SQL. Since EF Core 3.0 it is allowed only in the final `Select`. An untranslatable filter throws instead of silently running in memory.
+
+**Q: The result is correct but the endpoint is slow. How do you check for accidental client evaluation?**
+A: Log the SQL and read it. If the C# has a filter but the SQL has no `WHERE`, or the rows materialized are far more than the rows returned, the query left the database too early. Then look for `IEnumerable` types, `AsEnumerable()` and `ToList()` before the filter.
+
+**Q: Why does `IEnumerable<Quote> q = context.Quotes; q.Where(...)` compile and not run in SQL?**
+A: `Where` on `IEnumerable<T>` takes a delegate (`Func`) and filters in memory. `Where` on `IQueryable<T>` takes an expression tree, which EF Core turns into SQL. The static type picks which one the compiler calls.
+
+**Q: When is `AsEnumerable()` correct?**
+A: Deliberately, after the database part of the query is finished, to run something SQL cannot do on a small result.
+
+## Python comparison (Phase 3)
+
+Like calling `.all()` on a SQLAlchemy query and then filtering the list with a Python list comprehension, instead
+of adding `.filter(...)` before `.all()`. The code works and returns the same rows, but the database sent the
+whole table.
 
 ## Python comparison
 
