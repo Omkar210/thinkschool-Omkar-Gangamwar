@@ -15,7 +15,44 @@ k6 script). Piece 43 got p50 9.2 times better but p99 only 2.8 times better, so 
 | 2 | Covering index migration, plans before and after, regression test | done |
 | 3 | Measure the fixed setup against the baseline | done |
 | 4 | If the p99 is still short of 10 times: find the next bottleneck with evidence and try one more fix | done (diagnosis only, no further code fix justified) |
-| 5 | Final README, full test run | not started |
+| 5 | Final README, full test run | done |
+
+## The exercise answer in one place
+
+**p99 before and after** (k6, 10 users, 60 s, 5 runs each, same machine, same script, 5,000 quotes checked in every response):
+
+| | Before (N+1, no index) | After (one query, covering index) | Improvement |
+|---|---|---|---|
+| p99, all requests of 5 runs pooled | **10.6 s** (529 requests) | **1.00 s** (4,645 requests) | **10.6 times** |
+| p99, middle run of 5 | 6.62 s | 944 ms | 7.0 times |
+| p50 | 5.92 s | 588 ms | 10.1 times |
+| Requests per second | 1.6 | 15.5 | 9.7 times |
+
+**Target (at least 10 times): met on the pooled number, with a thin margin; not met against the typical baseline run
+(7.0 times).** The baseline's pooled p99 is raised by one bad run (run 4, 11.07 s; the other four were 6.5 to 7.1 s).
+I show both numbers rather than choose the one that looks best. See phase 3.
+
+**Changes made:**
+
+1. **N+1 removed:** `?mode=single` reads the first 50 authors (1 query), then all their quotes in one query
+   (`WHERE Author IN (...)`), projected straight into the response type (3 columns, no tracked entities) and grouped in
+   memory. 51 SQL commands became 2. (`Include` and split queries do not apply: `Author` is a text column on `Quotes`,
+   not a navigation property to an authors table.)
+2. **Index:** `IX_Quotes_Author_IsDeleted` on `Quotes (Author, IsDeleted) INCLUDE (Text)`, through two reviewed EF
+   migrations (piece 43 created the two-column version; `CoverQuotesAuthorIndexWithText` adds `INCLUDE (Text)`).
+3. **Tests:** the answer is pinned by tests that compare both modes (same data, same JSON), plus a test that the index
+   exists with the right columns.
+
+**Before and after plans** (full detail and the three index states in phase 2; plan files in `perf/results/`):
+
+| Statement | Before | After |
+|---|---|---|
+| One author's quotes, sent 50 times (N+1) | Clustered Index Scan, parallel, 8,787 reads each, 440,000 reads for the 50 | gone: replaced by the next row |
+| All 50 authors' quotes (one query) | not in the baseline | Index Seek, 50 seeks, **601 reads**, 51 ms CPU (with the narrow index it still scanned: 8,787 reads, 341 ms CPU) |
+| Author list | Clustered Index Scan, Hash Match, Sort, 8,787 reads | Index Scan + Stream Aggregate, 409 reads |
+| Whole request | **448,137 reads** | **1,010 reads** (440 times fewer) |
+
+Before plan: `perf/results/plan-none-nplus1-q2.sqlplan`. After plan: `perf/results/plan-covering-single-q2.sqlplan`.
 
 ## Method (same for every setup)
 
@@ -238,6 +275,76 @@ I looked for a change to make and found none that the evidence supports:
 
 Adding code without evidence that it helps is what the project rules say not to do. The temporary timers from E5 are
 removed (`git diff` against phase 3 shows no change to `QuotesApi/`).
+
+## Phase 5: tests and results log
+
+| Check | Command | Actual result |
+|---|---|---|
+| Whole solution, Release | `dotnet test QuotesApi.slnx -c Release` | **243 unit passed, 139 integration passed, 0 failed, 0 skipped**, exit 0 (piece 43 had 138 integration tests; the extra one is the index test) |
+| Baseline, 5 runs | k6 via `perf/` scripts | 529 requests, 0 failed requests, 0 failed checks |
+| Fixed setup, 5 runs | same | 4,645 requests, 0 failed requests, 0 failed checks |
+| Fix returns the same data | `SingleMode_ReturnsExactlyTheSameAnswerAsNPlusOneMode`, 5,000-quote check in k6 | passed |
+| Not run | other databases, other data sizes, a database on a real network, API and database in one Docker network | |
+
+## Concepts, in plain words
+
+- **p99 and pooling:** p99 is the time 99% of requests beat. A 60 s run of a slow endpoint has about 100 requests, so its p99
+  is nearly its single worst request. Pooling several runs gives more requests per percentile, at the price of letting one
+  bad run set the number, as run 4 did here.
+- **N+1:** one query for a list, then one more per item. Fix: one query for all items, grouped in memory. For related
+  tables EF Core also offers `Include` (one JOIN) and `AsSplitQuery` (one query per table, still a constant count).
+- **Projection:** `Select(q => new QuoteResponse(...))` makes SQL fetch only the 3 columns needed and skips change tracking.
+- **Covering index:** an index that holds every column the query reads (`INCLUDE`), so SQL Server never goes back to the
+  table. Costs disk (61 MB here) and write time.
+- **Key lookup:** going back to the table for a column the index lacks. For thousands of rows the optimizer prefers a scan.
+- **Logical reads:** 8 KB pages read from memory; repeatable, unlike milliseconds.
+- **Bottleneck moves:** after the database cost fell, the limit moved to moving the rows into the API.
+
+Python comparison: the same fixes in Django are `prefetch_related` / `select_related` and `.only("id", "author", "text")`;
+in SQLAlchemy `selectinload` / `load_only`; in Postgres you would read the plan with `EXPLAIN (ANALYZE, BUFFERS)` and add
+`CREATE INDEX ... INCLUDE (text)`.
+
+## What if I change X
+
+| Change | Expected effect | Basis |
+|---|---|---|
+| `take=500` | N+1 about 10 times worse; single query still 2 commands but 10 times the bytes (about 17 MB per response) | measured: response time scales with bytes (phase 4, E4) |
+| Drop `INCLUDE (Text)` | the one-query statement scans the table again (8,787 reads instead of 601) | measured in phase 2 |
+| Database on another machine | N+1 gets much worse (51 round trips instead of 2) | predicted, not measured |
+| Remove `IsDeleted` from the index | the query filter `IsDeleted = 0` can no longer use the second key column | predicted |
+| Add caching | repeated requests get fast; the first one is unchanged and the cost is hidden, not removed | predicted |
+
+## Playbook: p99 is bad and you must cut it
+
+1. Pool enough requests (several runs) and look at p50 and p99 together, and at the per-run p99 to see outliers.
+2. Count SQL commands per request. Many identical statements: N+1.
+3. Get the actual plan for the worst statement. Scan returning few rows: index. Many key lookups: covering index or a different query shape.
+4. Change one thing, re-measure the same way, keep every run.
+5. When the database cost falls, sample CPU per process and change one variable at a time to find the next limit before touching code.
+6. State the multiple against more than one baseline view if one run dominates.
+
+## Mentor review questions, with short answers
+
+1. **Why did p50 improve 10 times but typical-run p99 only 7 times?** The slow tail of the fast setup is dominated by fixed costs (moving 1.68 MB), which do not shrink with the database work.
+2. **Why `INCLUDE (Text)` and not just `(Author, IsDeleted)`?** With only the keys, the optimizer chose a full scan for 5,000 rows because 5,000 key lookups cost more; covering removed the lookups (8,787 to 601 reads).
+3. **Why not `Include` or `AsSplitQuery`?** There is no related table; `Author` is a column. Single query plus in-memory grouping is the equivalent.
+4. **How do you know the remaining time is not your code?** Timers inside the endpoint (removed again) and eight experiments: GC mode, k6 parsing, packet size changed nothing; the same rows move 10 times faster without the Docker port.
+5. **What would make the 10 times claim wrong?** Another baseline run slower or faster changes the pooled p99; only 5 runs of 60 s were taken on one machine, with the load generator and database sharing it.
+
+## Quiz (answers can wait)
+
+1. Why is the pooled p99 of the baseline higher than the p99 of four of its five runs?
+2. Why does the covering index not help the N+1 statement?
+3. At 10 users, 15.5 requests per second and 1.68 MB each: what throughput in MB/s is that, and why does it matter?
+4. What would you measure next to prove the Docker port is the narrow part?
+5. Why did the author-list statement get more logical reads (36 to 409) and why did I accept it?
+
+## Limits
+
+One Windows machine; the API, k6 and SQL Server share 16 logical processors and 7.4 GB RAM (Docker gets 3.8 GB). Five runs of
+60 s per setup; the multiples depend on which baseline view is used. CPU sample is one 45 s window per setup. Single
+statement CPU and time are one execution each. The Docker-port explanation is likely, not proven. Data is synthetic.
+Cleanup after the work: `docker rm -f perf-lab`; the API processes were stopped.
 
 ## Files
 
