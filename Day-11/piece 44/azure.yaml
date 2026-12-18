@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Azure/azure-dev/main/schemas/v1.0/azure.yaml.json
+name: quotes-api
+
+services:
+  # "api" must match the azd-service-name tag on the container app in infra/resources.bicep:
+  # that tag is how azd finds which Azure resource this service deploys to.
+  api:
+    project: ./QuotesApi        # the folder with QuotesApi.csproj
+    language: dotnet
+    host: containerapp          # build an image, push it to the registry, update the container app
+    # No Dockerfile: for a .NET project azd builds the image with "dotnet publish /t:PublishContainer"
+    # (piece 28), using the container properties in QuotesApi.csproj.

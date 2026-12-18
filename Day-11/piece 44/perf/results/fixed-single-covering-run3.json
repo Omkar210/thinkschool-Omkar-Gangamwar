@@ -1,0 +1,141 @@
+{
+    "root_group": {
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {},
+        "checks": {
+            "status is 200": {
+                "passes": 955,
+                "fails": 0,
+                "name": "status is 200",
+                "path": "::status is 200",
+                "id": "6210a8cd14cd70477eba5c5e4cb3fb5f"
+            },
+            "body is a non-empty author list": {
+                "name": "body is a non-empty author list",
+                "path": "::body is a non-empty author list",
+                "id": "fe7c223ce2af780345bb288c92722222",
+                "passes": 955,
+                "fails": 0
+            },
+            "quote count is as expected": {
+                "id": "71dcc94bd71591548d69f52bc385747c",
+                "passes": 955,
+                "fails": 0,
+                "name": "quote count is as expected",
+                "path": "::quote count is as expected"
+            }
+        },
+        "name": ""
+    },
+    "metrics": {
+        "http_req_connecting": {
+            "p(99)": 0.4581140000000362,
+            "max": 0.9959,
+            "avg": 0.0104282722513089,
+            "med": 0,
+            "p(90)": 0,
+            "p(95)": 0
+        },
+        "http_req_failed": {
+            "passes": 0,
+            "fails": 955,
+            "value": 0
+        },
+        "vus_max": {
+            "value": 10,
+            "min": 10,
+            "max": 10
+        },
+        "http_req_waiting": {
+            "max": 966.9909,
+            "avg": 566.0880983246074,
+            "med": 548.1426,
+            "p(90)": 667.19404,
+            "p(95)": 739.2411,
+            "p(99)": 840.4406680000001
+        },
+        "iteration_duration": {
+            "med": 614.1118,
+            "p(90)": 740.3748200000001,
+            "p(95)": 812.4069,
+            "p(99)": 906.721802,
+            "max": 1036.2889,
+            "avg": 631.1328165445018
+        },
+        "http_reqs": {
+            "count": 955,
+            "rate": 15.81291413111418
+        },
+        "http_req_tls_handshaking": {
+            "avg": 0,
+            "med": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "p(99)": 0,
+            "max": 0
+        },
+        "data_received": {
+            "count": 1607571478,
+            "rate": 26618209.153133307
+        },
+        "http_req_duration{expected_response:true}": {
+            "p(90)": 704.46314,
+            "p(95)": 774.89824,
+            "p(99)": 873.6644700000002,
+            "max": 998.2332,
+            "avg": 595.794547539267,
+            "med": 578.2841
+        },
+        "http_req_sending": {
+            "max": 3.9258,
+            "avg": 0.15591853403141362,
+            "med": 0,
+            "p(90)": 0.59296,
+            "p(95)": 0.6847299999999991,
+            "p(99)": 1.6662380000000008
+        },
+        "checks": {
+            "passes": 2865,
+            "fails": 0,
+            "value": 1
+        },
+        "data_sent": {
+            "count": 112690,
+            "rate": 1865.9238674714734
+        },
+        "http_req_receiving": {
+            "avg": 29.550530680628235,
+            "med": 26.6896,
+            "p(90)": 42.3649,
+            "p(95)": 55.93830999999995,
+            "p(99)": 88.86112800000008,
+            "max": 102.2064
+        },
+        "vus": {
+            "min": 10,
+            "max": 10,
+            "value": 10
+        },
+        "http_req_duration": {
+            "avg": 595.794547539267,
+            "med": 578.2841,
+            "p(90)": 704.46314,
+            "p(95)": 774.89824,
+            "p(99)": 873.6644700000002,
+            "max": 998.2332
+        },
+        "iterations": {
+            "count": 955,
+            "rate": 15.81291413111418
+        },
+        "http_req_blocked": {
+            "avg": 0.1775383246073297,
+            "med": 0,
+            "p(90)": 0,
+            "p(95)": 0.5782099999999999,
+            "p(99)": 8.517156000000263,
+            "max": 12.9858
+        }
+    }
+}
