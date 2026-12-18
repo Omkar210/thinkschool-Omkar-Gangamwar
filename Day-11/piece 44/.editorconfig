@@ -1,0 +1,8 @@
+# Applies to every project in this folder (Day-04/piece 23).
+
+[*.cs]
+# Structured logging rule: a log message must be a constant template with named holes,
+#   logger.LogInformation("Created quote {QuoteId}", quoteId)      // OK: QuoteId is a searchable property
+#   logger.LogInformation($"Created quote {quoteId}")              // error CA2254: the value is lost in the text
+# The analyzer ships with the .NET SDK; by default it is only a suggestion. Here it fails the build.
+dotnet_diagnostic.CA2254.severity = error
