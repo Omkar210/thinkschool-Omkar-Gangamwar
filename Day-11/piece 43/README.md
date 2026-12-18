@@ -11,7 +11,7 @@ SQL and the plan, and state the two biggest problems found.
 | Phase | What | State |
 |---|---|---|
 | 1 | Copy of the Quotes API with the slow endpoint, seed script, endpoint verified | done |
-| 2 | Baseline load test (k6): p50, p95, p99 | not started |
+| 2 | Baseline load test (k6): p50, p95, p99 | done |
 | 3 | The SQL it emits and the execution plan | not started |
 | 4 | Fix, re-measure four setups, characterization test, final answer | not started |
 
@@ -54,6 +54,63 @@ Checks run on this machine, 2026-12-18, Release build, throwaway SQL Server 2022
 Not run in phase 1: the existing unit and integration test suites (nothing existing was changed except
 a flagged `if` in `Program.cs` and a default `false` setting).
 
+## Phase 2: baseline under load (k6 2.4.0)
+
+Script: `perf/load-test.js`. Raw k6 output and JSON summaries: `perf/results/`.
+Machine: AMD Ryzen 7 4800HS, 16 logical processors, 7.4 GB RAM, Windows 11. API (Release build),
+k6 and the SQL Server 2022 container all run on this one machine, 2026-12-18.
+
+Setup, identical for every run: `GET /api/perf/authors-with-quotes?take=50` (51 SQL queries per
+request), 15 s warm-up that is not recorded, then fixed virtual users (VUs) each sending the next
+request as soon as the last one finishes. EF Core command logging is off during these runs.
+
+### Baseline result (the numbers to beat)
+
+| Run | VUs | Length | Requests | Req/s | p50 | p95 | p99 | max | Failed |
+|---|---|---|---|---|---|---|---|---|---|
+| Reference, no queueing | 1 | 30 s | 37 | 1.23 | 773 ms | 1.02 s | 1.08 s | 1.09 s | 0 |
+| Run 1 | 10 | 60 s | 105 | 1.65 | 6.00 s | 6.71 s | 7.02 s | 7.29 s | 0 |
+| Run 2 | 10 | 60 s | 100 | 1.59 | 6.30 s | 7.73 s | 7.96 s | 8.18 s | 0 |
+| Run 3 | 10 | 60 s | 110 | 1.79 | 5.35 s | 6.98 s | 7.14 s | 7.16 s | 0 |
+
+**Baseline at 10 users: p50 5.35 to 6.30 s (middle run 6.00 s), p99 7.02 to 7.96 s (middle run 7.14 s),
+about 1.6 to 1.8 requests per second.** All checks passed in every run (HTTP 200 and a non-empty
+author list).
+
+How to read it:
+
+- With 1 user a request takes about 0.77 s and the server does 1.23 requests per second. With 10 users
+  it does only 1.4 times as many (1.6 to 1.8), not 10 times, so the server is saturated: the extra
+  users just wait in line. That is why p50 jumps from 0.77 s to about 6 s. Rough check:
+  10 users / 1.68 req/s = 5.95 s per request, which matches the measured p50.
+- Run-to-run spread is large (p50 5.35 to 6.30 s). Only differences bigger than that spread mean
+  anything when the fix is measured in phase 4.
+- p99 is computed from only 100 to 110 requests per run, so it is close to the maximum. Treat it as
+  "the slow end", not a precise number.
+
+### Bug found in my own measurement (first attempt discarded)
+
+My first baseline run tried to switch EF Core command logging off with an environment variable whose
+name contains dots (`Serilog__...Microsoft.EntityFrameworkCore.Database.Command`). Bash refused to
+export it (`export: not a valid identifier`) and the script carried on, so the API logged
+**17,959 SQL command lines** during the load. I found it by counting `Executed DbCommand` lines in
+the API log after the run, and discarded those results. The fix passes the setting as a command-line
+argument (`-- "--Serilog:MinimumLevel:Override:Microsoft.EntityFrameworkCore.Database.Command=Warning"`),
+and the rerun logged 0 command lines. The discarded runs measured p50 5.44, 5.72 and 5.75 s and
+p99 6.19, 7.34 and 6.99 s, which is inside the spread of the clean runs, so logging was not what
+dominated the time. The clean results above are the baseline.
+
+### Phase 2 test and result log
+
+| Check | Command or action | Actual result |
+|---|---|---|
+| k6 installed | `winget install GrafanaLabs.k6` | v2.4.0 (first two attempts hung on the Windows admin prompt, then error 1618 because the first installer still held the lock; the third attempt succeeded) |
+| API healthy before load | `GET /health` | 200 |
+| Responses are correct under load | k6 `check` on every request | 100% passed in all 4 recorded runs, 0 failed requests |
+| Command logging really off | count `Executed DbCommand` in API log | 0 (first attempt: 17,959) |
+
+Not run in phase 2: the existing unit and integration suites.
+
 ## How to run (phase 1)
 
 ```powershell
@@ -75,6 +132,17 @@ In a second terminal, once the API has started once (it creates the tables):
 docker cp "Day-11/piece 43/perf/seed-quotes.sql" perf-lab:/tmp/seed.sql
 docker exec perf-lab /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "Lab!Passw0rd#7" -d Quotes -i /tmp/seed.sql
 curl "http://localhost:5282/api/perf/authors-with-quotes?take=50"
+```
+
+Phase 2 load test (same settings as above, plus these two changes so the numbers are comparable and
+clean: start the API with command logging off and on port 5290):
+
+```powershell
+$env:ASPNETCORE_URLS = "http://localhost:5290"
+dotnet run -c Release --no-launch-profile -- "--Serilog:MinimumLevel:Override:Microsoft.EntityFrameworkCore.Database.Command=Warning"
+# second terminal, in "Day-11/piece 43/perf":
+k6 run -q -e VUS=10 -e DURATION=15s load-test.js          # warm-up, not recorded
+k6 run --summary-trend-stats="avg,med,p(90),p(95),p(99),max" --summary-export=results/run.json -e VUS=10 -e DURATION=60s load-test.js
 ```
 
 The password is for this disposable local container only. Cleanup: `docker rm -f perf-lab`, then clear
