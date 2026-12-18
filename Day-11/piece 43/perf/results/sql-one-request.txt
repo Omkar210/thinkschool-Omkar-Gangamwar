@@ -1,0 +1,211 @@
+﻿Captured 2026-12-18 from the API log (Development, EF Core command logging at Debug) for ONE request: GET /api/perf/authors-with-quotes?take=50
+This file keeps only the 'Executed DbCommand' entries. 51 commands: 1 author list + 50 per-author queries (the SQL text is identical, only the @author value changes; EF hides the value as '?' unless sensitive-data logging is on).
+-- command 1: Executed DbCommand (24ms) [Parameters=[@p='?' (DbType = Int32)], CommandType='Text', CommandTimeout='30']
+SELECT TOP(@p) [q0].[Author]
+FROM (
+    SELECT DISTINCT [q].[Author]
+    FROM [Quotes] AS [q]
+    WHERE [q].[IsDeleted] = CAST(0 AS bit)
+) AS [q0]
+ORDER BY [q0].[Author]
+-- command 2: Executed DbCommand (15ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 3: Executed DbCommand (14ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 4: Executed DbCommand (14ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 5: Executed DbCommand (13ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 6: Executed DbCommand (14ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 7: Executed DbCommand (15ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 8: Executed DbCommand (14ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 9: Executed DbCommand (13ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 10: Executed DbCommand (14ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 11: Executed DbCommand (13ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 12: Executed DbCommand (14ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 13: Executed DbCommand (13ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 14: Executed DbCommand (13ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 15: Executed DbCommand (13ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 16: Executed DbCommand (18ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 17: Executed DbCommand (15ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 18: Executed DbCommand (15ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 19: Executed DbCommand (14ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 20: Executed DbCommand (15ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 21: Executed DbCommand (14ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 22: Executed DbCommand (15ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 23: Executed DbCommand (14ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 24: Executed DbCommand (25ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 25: Executed DbCommand (16ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 26: Executed DbCommand (13ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 27: Executed DbCommand (14ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 28: Executed DbCommand (13ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 29: Executed DbCommand (14ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 30: Executed DbCommand (13ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 31: Executed DbCommand (14ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 32: Executed DbCommand (14ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 33: Executed DbCommand (14ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 34: Executed DbCommand (15ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 35: Executed DbCommand (14ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 36: Executed DbCommand (15ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 37: Executed DbCommand (16ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 38: Executed DbCommand (15ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 39: Executed DbCommand (15ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 40: Executed DbCommand (15ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 41: Executed DbCommand (15ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 42: Executed DbCommand (14ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 43: Executed DbCommand (15ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 44: Executed DbCommand (13ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 45: Executed DbCommand (12ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 46: Executed DbCommand (13ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 47: Executed DbCommand (12ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 48: Executed DbCommand (13ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 49: Executed DbCommand (13ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 50: Executed DbCommand (15ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+-- command 51: Executed DbCommand (15ms) [Parameters=[@author='?' (Size = 200)], CommandType='Text', CommandTimeout='30']
+SELECT [q].[Id], [q].[Author], [q].[IsDeleted], [q].[OwnerId], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] = @author
+

@@ -1,0 +1,16 @@
+﻿Captured 2026-12-18 from the API log for ONE request: GET /api/perf/authors-with-quotes?take=50&mode=single, with the index IX_Quotes_Author_IsDeleted in place.
+2 commands (N+1 mode sent 51). Command 2 lists 50 @authorsN parameters, cut here at 400 characters per line.
+-- command 1: Executed DbCommand (4ms) [Parameters=[@p='?' (DbType = Int32)], CommandType='Text', CommandTimeout='30']
+SELECT TOP(@p) [q0].[Author]
+FROM (
+    SELECT DISTINCT [q].[Author]
+    FROM [Quotes] AS [q]
+    WHERE [q].[IsDeleted] = CAST(0 AS bit)
+) AS [q0]
+ORDER BY [q0].[Author]
+-- command 2: Executed DbCommand (16ms) [Parameters=[@authors1='?' (Size = 200), @authors2='?' (Size = 200), @authors3='?' (Size = 200), @authors4='?' (Size = 200), @authors5='?' (Size = 200), @authors6='?' (Size = 200), @authors7='?' (Size = 200), @authors8='?' (Size = 200), @authors9='?' (Size = 200), @authors10='?' (Size = 200), @authors11='?' (Size = 200), @authors12='?' (Size = 200), @authors ...
+SELECT [q].[Id], [q].[Author], [q].[Text]
+FROM [Quotes] AS [q]
+WHERE [q].[IsDeleted] = CAST(0 AS bit) AND [q].[Author] IN (@authors1, @authors2, @authors3, @authors4, @authors5, @authors6, @authors7, @authors8, @authors9, @authors10, @authors11, @authors12, @authors13, @authors14, @authors15, @authors16, @authors17, @authors18, @authors19, @authors20, @authors21, @authors22, @authors23, @authors24, @authors25, @authors26, @authors27, @authors28, @authors29, @ ...
+ORDER BY [q].[Id]
+

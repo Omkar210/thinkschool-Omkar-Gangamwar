@@ -1,0 +1,30 @@
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 1752    28.845901/s
+    checks_succeeded...: 100.00% 1752 out of 1752
+    checks_failed......: 0.00%   0 out of 1752
+
+    ✓ status is 200
+    ✓ body is a non-empty author list
+    ✓ quote count is as expected
+
+    HTTP
+    http_req_duration..............: avg=999.17ms med=892.93ms p(90)=1.31s p(95)=2.03s p(99)=2.76s max=3.21s
+      { expected_response:true }...: avg=999.17ms med=892.93ms p(90)=1.31s p(95)=2.03s p(99)=2.76s max=3.21s
+    http_req_failed................: 0.00%  0 out of 584
+    http_reqs......................: 584    9.6153/s
+
+    EXECUTION
+    iteration_duration.............: avg=1.03s    med=928.27ms p(90)=1.35s p(95)=2.07s p(99)=2.8s  max=3.24s
+    iterations.....................: 584    9.6153/s
+    vus............................: 10     min=10       max=10
+    vus_max........................: 10     min=10       max=10
+
+    NETWORK
+    data_received..................: 983 MB 16 MB/s
+    data_sent......................: 69 kB  1.1 kB/s
+
+
+

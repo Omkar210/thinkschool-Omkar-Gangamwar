@@ -1,0 +1,141 @@
+{
+    "metrics": {
+        "http_req_failed": {
+            "passes": 0,
+            "fails": 593,
+            "value": 0
+        },
+        "vus": {
+            "value": 10,
+            "min": 10,
+            "max": 10
+        },
+        "data_received": {
+            "count": 998208254,
+            "rate": 16492061.490739245
+        },
+        "iterations": {
+            "count": 593,
+            "rate": 9.797346820985487
+        },
+        "http_req_sending": {
+            "avg": 0.16544114671163582,
+            "med": 0,
+            "p(90)": 0.5608400000000001,
+            "p(95)": 0.6473399999999995,
+            "p(99)": 1.5316360000000009,
+            "max": 23.7136
+        },
+        "http_req_waiting": {
+            "p(99)": 1262.519100000001,
+            "max": 1398.5975,
+            "avg": 953.152468802698,
+            "med": 950.0548,
+            "p(90)": 1106.5194199999999,
+            "p(95)": 1158.71092
+        },
+        "http_req_connecting": {
+            "avg": 0.01690893760539629,
+            "med": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "p(99)": 1.0027,
+            "max": 1.0027
+        },
+        "http_req_receiving": {
+            "max": 157.5072,
+            "avg": 27.215512478920726,
+            "med": 24.5171,
+            "p(90)": 38.83892,
+            "p(95)": 44.16415999999999,
+            "p(99)": 89.612104
+        },
+        "http_req_blocked": {
+            "p(99)": 14.5358,
+            "max": 14.5358,
+            "avg": 0.2704586846543002,
+            "med": 0,
+            "p(90)": 0,
+            "p(95)": 0.5122399999999999
+        },
+        "checks": {
+            "passes": 1779,
+            "fails": 0,
+            "value": 1
+        },
+        "vus_max": {
+            "value": 10,
+            "min": 10,
+            "max": 10
+        },
+        "http_req_tls_handshaking": {
+            "avg": 0,
+            "med": 0,
+            "p(90)": 0,
+            "p(95)": 0,
+            "p(99)": 0,
+            "max": 0
+        },
+        "data_sent": {
+            "rate": 1156.0869248762874,
+            "count": 69974
+        },
+        "http_reqs": {
+            "count": 593,
+            "rate": 9.797346820985487
+        },
+        "http_req_duration": {
+            "p(95)": 1180.7393399999999,
+            "p(99)": 1303.3278000000007,
+            "max": 1475.6943,
+            "avg": 980.5334224283305,
+            "med": 978.5188,
+            "p(90)": 1136.8542
+        },
+        "http_req_duration{expected_response:true}": {
+            "avg": 980.5334224283305,
+            "med": 978.5188,
+            "p(90)": 1136.8542,
+            "p(95)": 1180.7393399999999,
+            "p(99)": 1303.3278000000007,
+            "max": 1475.6943
+        },
+        "iteration_duration": {
+            "max": 1509.9442,
+            "avg": 1018.204520067454,
+            "med": 1014.8723,
+            "p(90)": 1178.0177,
+            "p(95)": 1219.40054,
+            "p(99)": 1349.1568880000002
+        }
+    },
+    "root_group": {
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {},
+        "checks": {
+            "status is 200": {
+                "id": "6210a8cd14cd70477eba5c5e4cb3fb5f",
+                "passes": 593,
+                "fails": 0,
+                "name": "status is 200",
+                "path": "::status is 200"
+            },
+            "body is a non-empty author list": {
+                "fails": 0,
+                "name": "body is a non-empty author list",
+                "path": "::body is a non-empty author list",
+                "id": "fe7c223ce2af780345bb288c92722222",
+                "passes": 593
+            },
+            "quote count is as expected": {
+                "name": "quote count is as expected",
+                "path": "::quote count is as expected",
+                "id": "71dcc94bd71591548d69f52bc385747c",
+                "passes": 593,
+                "fails": 0
+            }
+        },
+        "name": "",
+        "path": ""
+    }
+}
