@@ -29,5 +29,12 @@ export default function () {
       const authors = r.json();
       return Array.isArray(authors) && authors.length > 0 && authors[0].quotes.length > 0;
     },
+    // Optional (phase 4): the exact number of quotes the seed data should produce, so a "fast"
+    // setup that returns less data than the slow one cannot sneak through.
+    'quote count is as expected': (r) => {
+      if (!__ENV.EXPECT_QUOTES) return true;
+      const authors = r.json();
+      return authors.reduce((sum, a) => sum + a.quotes.length, 0) === Number(__ENV.EXPECT_QUOTES);
+    },
   });
 }

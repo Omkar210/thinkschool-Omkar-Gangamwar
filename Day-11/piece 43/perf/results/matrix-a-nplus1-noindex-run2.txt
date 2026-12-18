@@ -1,0 +1,30 @@
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......: 360     5.594765/s
+    checks_succeeded...: 100.00% 360 out of 360
+    checks_failed......: 0.00%   0 out of 360
+
+    ✓ status is 200
+    ✓ body is a non-empty author list
+    ✓ quote count is as expected
+
+    HTTP
+    http_req_duration..............: avg=5.31s med=5.29s p(90)=5.56s p(95)=5.62s p(99)=5.68s max=5.75s
+      { expected_response:true }...: avg=5.31s med=5.29s p(90)=5.56s p(95)=5.62s p(99)=5.68s max=5.75s
+    http_req_failed................: 0.00%  0 out of 120
+    http_reqs......................: 120    1.864922/s
+
+    EXECUTION
+    iteration_duration.............: avg=5.34s med=5.33s p(90)=5.59s p(95)=5.64s p(99)=5.72s max=5.78s
+    iterations.....................: 120    1.864922/s
+    vus............................: 8      min=8        max=10
+    vus_max........................: 10     min=10       max=10
+
+    NETWORK
+    data_received..................: 202 MB 3.1 MB/s
+    data_sent......................: 14 kB  220 B/s
+
+
+

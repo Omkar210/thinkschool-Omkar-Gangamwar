@@ -95,6 +95,11 @@ public class QuotesDbContext(
             // Every query on Quotes gets "WHERE NOT IsDeleted" added automatically, so a deleted
             // quote can't leak out of a new query someone writes later.
             quote.HasQueryFilter(q => !q.IsDeleted);
+
+            // Day 11: finding one author's quotes used to read the whole table (a clustered index
+            // scan, 8,787 pages for 100 rows). Author first because queries filter on it with =;
+            // IsDeleted second because the query filter above adds "IsDeleted = 0" to every query.
+            quote.HasIndex(q => new { q.Author, q.IsDeleted });
         });
 
         modelBuilder.Entity<Collection>(collection =>

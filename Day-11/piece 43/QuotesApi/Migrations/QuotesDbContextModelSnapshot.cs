@@ -76,6 +76,8 @@ namespace QuotesApi.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Author", "IsDeleted");
+
                     b.ToTable("Quotes", (string)null);
                 });
 
