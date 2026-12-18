@@ -14,7 +14,7 @@ k6 script). Piece 43 got p50 9.2 times better but p99 only 2.8 times better, so 
 | 1 | Copy piece 43, rebuild the 100,000-row database, re-measure the baseline (5 runs, pooled p99, CPU sample) | done |
 | 2 | Covering index migration, plans before and after, regression test | done |
 | 3 | Measure the fixed setup against the baseline | done |
-| 4 | If the p99 is still short of 10 times: find the next bottleneck with evidence and try one more fix | not started |
+| 4 | If the p99 is still short of 10 times: find the next bottleneck with evidence and try one more fix | done (diagnosis only, no further code fix justified) |
 | 5 | Final README, full test run | not started |
 
 ## Method (same for every setup)
@@ -194,6 +194,50 @@ The database is no longer the busy part: it went from 8.8 cores to 1.4. The work
 CPU now limits throughput: about 64 ms of a serial step per request (1 / 15.5). I have not found out what it is. It could be
 the single-threaded JSON writing and parsing of a 1.68 MB body, the Docker network path, or k6 itself. This is the open
 question for phase 4; I am not guessing an answer here.
+
+## Phase 4: what limits the fixed setup now
+
+Question left by phase 3: 10 users get 15.5 requests per second, one user gets 13.4, and the machine is at 29% CPU, so
+something other than CPU is limiting. All experiments below use the fixed setup (`mode=single`, covering index), the
+same machine, 10 users. Each one changes one thing. The scripts are in `perf/diagnosis/`. The numbers come from one or
+two 30 to 60 s runs each, so treat them as evidence of direction, not as precise measurements.
+
+| # | Experiment | Result | What it rules out |
+|---|---|---|---|
+| E1 | Same load, but k6 does not parse the response body (`perf/diagnosis/load-noparse.js`) | p50 578 to 589 ms, 16.1 to 16.5 requests/s (phase 3: 588 ms, 15.5) | **k6's JSON parsing is not the limit** |
+| E2 | API started with server garbage collection (`DOTNET_gcServer=1`) | p50 568 to 595 ms, 16.2 to 16.9 requests/s | **Garbage collection mode is not the limit** |
+| E3 | The one-query statement run inside the container, 10 parallel sessions, no API (`sqlcap.sql`, result kept in the server) | 146 statements/s (1 session: 27/s) | **SQL Server executing the query is not the limit** (about 10 times the 15.5/s) |
+| E4 | `take` = 10, 25, 50, 100 (response 0.34, 0.84, 1.68, 3.36 MB) | 76.2, 33.3, 15.7, 8.5 requests/s, p50 127, 292, 592, 1,130 ms | Throughput times response size is **constant at 26 to 29 MB/s**: the limit scales with the bytes moved, not with the number of requests |
+| E5 | **Temporary** timers in the endpoint (removed again, not committed) | whole request 617 ms: author list 24 ms, **quotes query plus reading the rows 566 ms**, JSON writing and the rest 27 ms; the API's own request log says 586 ms against 592 ms seen by k6 | The time is **inside the API, waiting for the 5,000 rows**. Not JSON writing, not the network to k6 |
+| E6 | Connection string `Packet Size=32767` (bigger network packets to SQL Server) | q2 median 564 ms (no change) | **TDS packet size is not the limit** |
+| E7 | Pull the same 5,000 rows from the Windows host through the Docker port, with PowerShell clients and no API | 1 client 21.6 queries/s, 10 clients 32.5 queries/s | Even without the API, fetching these rows through the Docker port tops out at about twice the API's rate |
+| E8 | Pull the same 5,000 rows with `sqlcmd` **inside** the container (no Docker port), writing to `/dev/null` | 1 session 74 queries/s, 10 sessions **322 queries/s** | The same data moves about 10 times faster without the Docker port |
+
+### What I conclude, and how sure I am
+
+- **Observed:** the remaining time (92% of a request, 566 of 617 ms) is spent getting the 5,000 rows from SQL Server
+  into the API. It is not the query (E3, E8), not k6 (E1), not garbage collection (E2), not packet size (E6), not JSON
+  writing (E5). It scales with bytes moved (E4).
+- **Likely, not proven:** the path from the Windows host into the SQL Server container (Docker Desktop's port forwarding)
+  is the narrow part. Support: E8 moves the same rows 10 times faster without it, and E7 shows a ceiling through it
+  even without the API. Against "proven": E7's PowerShell clients are slow readers themselves, E8 uses `sqlcmd` instead
+  of the .NET driver, and I did not run the API inside Docker next to the database, which would be the direct test
+  (it needs a .NET runtime image that is not on this machine, so I did not download one without asking).
+- **What this means for the target:** the 10 times p99 improvement was reached with database changes only (1 query instead
+  of 51, plus the covering index). The next gain would come from the environment, not from the code. In a real
+  deployment the API and database talk over a normal network, and these numbers will differ in both directions.
+
+### Why no further code fix
+
+I looked for a change to make and found none that the evidence supports:
+
+- Fewer bytes from SQL Server would help (E4), but every byte is data the endpoint must return (`Text` is most of
+  the 1.4 MB). Dropping columns or rows would change the answer, and the 5,000-quote check in k6 would fail.
+- Caching the result would hide the cost for a repeated request instead of removing it, which I ruled out in the design.
+- Garbage collection settings and the packet size were tested and did nothing.
+
+Adding code without evidence that it helps is what the project rules say not to do. The temporary timers from E5 are
+removed (`git diff` against phase 3 shows no change to `QuotesApi/`).
 
 ## Files
 
