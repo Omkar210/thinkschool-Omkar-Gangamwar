@@ -13,7 +13,7 @@ k6 script). Piece 43 got p50 9.2 times better but p99 only 2.8 times better, so 
 |---|---|---|
 | 1 | Copy piece 43, rebuild the 100,000-row database, re-measure the baseline (5 runs, pooled p99, CPU sample) | done |
 | 2 | Covering index migration, plans before and after, regression test | done |
-| 3 | Measure the fixed setup against the baseline | not started |
+| 3 | Measure the fixed setup against the baseline | done |
 | 4 | If the p99 is still short of 10 times: find the next bottleneck with evidence and try one more fix | not started |
 | 5 | Final README, full test run | not started |
 
@@ -136,6 +136,64 @@ Plan files (open in SSMS or Azure Data Studio): `perf/results/plan-none-nplus1-q
 Not shown: the new index test failing on the old code. It checks the database after migrations, so proving it would
 mean deleting the new migration and rebuilding. I did not do that; its value is guarding against a future change, and
 the query on `sys.index_columns` above shows the real state.
+
+## Phase 3: the fixed setup under the same load
+
+Setup: `mode=single` (2 SQL commands) with the covering index in place. Same method as the baseline: warm-up, 1 user for
+30 s, 5 runs of 10 users for 60 s, 5,000 quotes checked in every response. Raw files: `perf/results/fixed-single-covering-*`.
+
+| | requests | p50 | p99 |
+|---|---|---|---|
+| 1 user, 30 s | 403 | 57 ms | 118 ms |
+| Run 1 (10 users, 60 s) | 896 | 601 ms | 1.05 s |
+| Run 2 | 917 | 594 ms | 1.10 s |
+| Run 3 | 955 | 578 ms | 874 ms |
+| Run 4 | 942 | 588 ms | 876 ms |
+| Run 5 | 935 | 588 ms | 944 ms |
+| **Pooled, 5 runs** | **4,645** | **588 ms** | **1.00 s** |
+
+0 failed requests and 0 failed checks. About 15.5 requests per second (baseline: 1.6).
+
+### Before and after (10 users, 60 s, 5 runs each)
+
+| | Baseline (N+1, no index) | Fixed (one query, covering index) | Improvement |
+|---|---|---|---|
+| Requests measured | 529 | 4,645 | |
+| p50 | 5.92 s | 588 ms | **10.1 times** |
+| p95 | 6.94 s | 831 ms | 8.3 times |
+| **p99, pooled** | **10.6 s** | **1.00 s** | **10.6 times** |
+| p99, middle run of 5 | 6.62 s | 944 ms | 7.0 times |
+| Throughput | 1.6 requests/s | 15.5 requests/s | 9.7 times |
+| SQL commands per request | 51 | 2 | 25 times fewer |
+| Logical reads per request (computed in phase 2) | 448,137 | 1,010 | 440 times fewer |
+| 1 user, p50 / p99 | 772 ms / 968 ms | 57 ms / 118 ms | 13.5 times / 8.2 times |
+
+### Is the target met?
+
+- **Yes on the pooled reading, with a thin margin:** pooled p99 went from 10.6 s to 1.00 s, 10.6 times. Pooled p50 is
+  10.1 times better.
+- **No on the harsher reading:** the baseline's pooled p99 (10.6 s) is pulled up by a single run (run 4: 11.07 s, while
+  the other four were 6.5 to 7.1 s). Against the typical baseline run (6.62 s), the fixed setup's typical run (944 ms) is
+  only **7.0 times** better.
+- So the honest statement is: p99 improved between 7 and 10.6 times depending on how the baseline's one bad run is
+  treated, and the 10 times target is met only on the pooled number. I would not call the margin safe: one more slow run
+  in the baseline would change the multiple without anything changing in the code.
+
+### CPU sample during the fixed setup (10 users)
+
+| Process | Baseline | Fixed | Of 16 cores |
+|---|---|---|---|
+| SQL Server (container) | 8.83 cores | **1.42 cores** | 9% |
+| API process | 0.49 cores | **2.25 cores** | 14% |
+| k6 | 0.08 cores | **1.01 cores** | 6% |
+| Total | 9.4 | 4.7 | 29% |
+
+The database is no longer the busy part: it went from 8.8 cores to 1.4. The work moved to the API (building and writing
+1.68 MB of JSON per request) and k6 (reading and parsing that JSON for the checks). Together the three use only 4.7 of
+16 cores, yet 10 users get only 15.5 requests per second against 13.4 for **one** user. So something that is not total
+CPU now limits throughput: about 64 ms of a serial step per request (1 / 15.5). I have not found out what it is. It could be
+the single-threaded JSON writing and parsing of a 1.68 MB body, the Docker network path, or k6 itself. This is the open
+question for phase 4; I am not guessing an answer here.
 
 ## Files
 
