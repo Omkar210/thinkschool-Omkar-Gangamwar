@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.DependencyInjection;
 using QuotesApi.Data;
 using QuotesApi.Models;
@@ -136,6 +137,36 @@ public sealed class PerfEndpointTests : IDisposable
         HttpResponseMessage response = await client.GetAsync("/api/perf/authors-with-quotes?mode=banana");
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    // Day 11 part 2: the migrations must leave a covering index on Quotes. If someone drops the
+    // INCLUDE (Text) again, SQL Server goes back to scanning the table for the one-query mode.
+    [Fact]
+    public async Task AfterMigrations_TheAuthorIndexHasAuthorAndIsDeletedAsKeysAndTextIncluded()
+    {
+        _factory.CreateClient(); // starts the host; Program.cs applies the migrations
+
+        await using var connection = new SqlConnection(_factory.DatabaseConnectionString);
+        await connection.OpenAsync();
+        await using SqlCommand command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT c.name, ic.is_included_column
+            FROM sys.indexes i
+            JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+            JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+            WHERE i.object_id = OBJECT_ID('Quotes') AND i.name = 'IX_Quotes_Author_IsDeleted'
+            ORDER BY ic.is_included_column, ic.key_ordinal
+            """;
+
+        var columns = new List<string>();
+        await using SqlDataReader reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            string role = reader.GetBoolean(1) ? "include" : "key";
+            columns.Add($"{role}:{reader.GetString(0)}");
+        }
+
+        Assert.Equal(new[] { "key:Author", "key:IsDeleted", "include:Text" }, columns);
     }
 
     // ---- helpers ----

@@ -78,6 +78,8 @@ namespace QuotesApi.Migrations
 
                     b.HasIndex("Author", "IsDeleted");
 
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("Author", "IsDeleted"), new[] { "Text" });
+
                     b.ToTable("Quotes", (string)null);
                 });
 

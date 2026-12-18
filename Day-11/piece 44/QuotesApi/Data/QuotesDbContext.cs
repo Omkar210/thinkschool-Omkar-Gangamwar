@@ -99,7 +99,13 @@ public class QuotesDbContext(
             // Day 11: finding one author's quotes used to read the whole table (a clustered index
             // scan, 8,787 pages for 100 rows). Author first because queries filter on it with =;
             // IsDeleted second because the query filter above adds "IsDeleted = 0" to every query.
-            quote.HasIndex(q => new { q.Author, q.IsDeleted });
+            //
+            // Day 11 part 2: the author list and per-author quotes endpoint also needs Text. With
+            // only the two key columns, SQL Server ignored this index for the one-query statement
+            // (5,000 key lookups cost more than one scan). INCLUDE (Text) stores a copy of Text in
+            // the index so the query is answered from the index alone ("covering index").
+            quote.HasIndex(q => new { q.Author, q.IsDeleted })
+                .IncludeProperties(q => q.Text);
         });
 
         modelBuilder.Entity<Collection>(collection =>
