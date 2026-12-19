@@ -29,7 +29,7 @@ Decisions:
 | Phase | What | State |
 |---|---|---|
 | 1 | Branch, copy piece 33, build, run the existing tests as the baseline | done |
-| 2 | Write side: three commands and handlers, endpoints made thin | not started |
+| 2 | Write side: three commands and handlers, endpoints made thin | done |
 | 3 | Read side: query and read model, 1 SQL command, same JSON | not started |
 | 4 | Full test run, final README, PR | not started |
 
@@ -55,3 +55,45 @@ Existing tests that pin the collection behaviour (they must stay green through t
 Current read path, from `Extensions/CollectionEndpointRouteBuilderExtensions.cs`: `collections.GetByIdAsync` (tracked,
 loads the items) then `quotes.GetByIdsAsync` (all quotes in one query) then a dictionary to restore the order. That is
 the 2-command shape the new read model replaces.
+
+## Phase 2: the write side (commands and handlers)
+
+### What changed
+
+| File | Change |
+|---|---|
+| `QuotesApi/Commands/CollectionCommands.cs` | three records: `CreateCollectionCommand`, `AddCollectionItemCommand`, `RemoveCollectionItemCommand`. Each carries its inputs and the `Caller` (the signed-in `ClaimsPrincipal`), so a handler does not depend on HTTP. |
+| `QuotesApi/Commands/CollectionCommandResult.cs` | `CollectionCommandStatus` (`Done`, `CollectionNotFound`, `Forbidden`, `QuoteNotFound`, `QuoteNotInCollection`) and a result record that carries the changed collection when the status is `Done`. |
+| `QuotesApi/Commands/CreateCollectionHandler.cs`, `AddCollectionItemHandler.cs`, `RemoveCollectionItemHandler.cs` | one plain class per command. Same steps, in the same order, as the endpoint lambdas had: find, check owner, check the quote exists, call ONE aggregate method, save. |
+| `QuotesApi/Extensions/CollectionEndpointRouteBuilderExtensions.cs` | the three write endpoints now build a command, call the handler, and turn the status into an HTTP answer with a `switch`. The two read endpoints are unchanged (phase 3). |
+| `QuotesApi/Extensions/InfrastructureServiceExtensions.cs` | the three handlers are registered as scoped services (they use the scoped repositories). No NuGet package was added. |
+| `QuotesApi.Tests.Unit/CollectionCommandHandlerTests.cs` | 12 new tests of the handlers with fakes (no HTTP, no database). |
+
+Where each rule lives now:
+
+| Rule | Where |
+|---|---|
+| Name 3 to 80 characters, at most 50 items, no duplicate quote | `Collection` aggregate (unchanged, throws `DomainException`, which the middleware turns into 400) |
+| Collection exists, caller is the owner, quote exists, quote is in the collection | the handlers (return a status) |
+| Which HTTP status each status means, and the 404 titles | the endpoint (`switch`) |
+
+HTTP behaviour is the same: same routes, JSON, status codes and problem titles. The only code that moved is the
+decision logic.
+
+### Tests
+
+| Check | Command | Actual result |
+|---|---|---|
+| Handler unit tests alone | `dotnet test QuotesApi.Tests.Unit --filter "FullyQualifiedName~CollectionCommandHandlerTests"` | **12 passed** |
+| Whole solution (proves HTTP behaviour did not change) | `dotnet test QuotesApi.slnx -c Release` | **255 unit passed (243 + 12 new), 129 integration passed**, 0 failed, 0 skipped |
+
+What the 12 new tests check (each against the handler only):
+
+- Create: valid name saves a collection owned by the caller (`local:7`); a token with no user id is `Forbidden` and saves
+  nothing; a name of 2 characters throws `DomainException` and saves nothing.
+- Add item: unknown collection, not the owner (and the quote is **not** looked up, so a non-owner learns nothing about quote
+  ids), unknown quote, success (quote added with the clock's time, saved once), duplicate quote (throws, not saved).
+- Remove item: unknown collection, not the owner (nothing removed), quote not in the collection, success.
+
+Limit: these unit tests use fakes for the repositories, so they prove the handler logic, not the SQL. The integration tests
+keep covering the SQL and the HTTP answers.

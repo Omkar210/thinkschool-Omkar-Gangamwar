@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using QuotesApi.Commands;
 using QuotesApi.Data;
 using QuotesApi.Repositories;
 using QuotesApi.Time;
@@ -32,6 +33,12 @@ public static class InfrastructureServiceExtensions
         services.AddDbContext<QuotesDbContext>(options => options.UseSqlServer(connectionString));
         services.AddScoped<IQuoteRepository, QuoteRepository>();
         services.AddScoped<ICollectionRepository, CollectionRepository>();
+
+        // Day 12: command handlers (the write side of Collections). Scoped, because they use the
+        // scoped repositories. A plain class per command, injected straight into the endpoint.
+        services.AddScoped<CreateCollectionHandler>();
+        services.AddScoped<AddCollectionItemHandler>();
+        services.AddScoped<RemoveCollectionItemHandler>();
 
         // No transient service here: the only one, CreateQuoteRequestValidator, was removed when
         // its rules moved into Quote.Create (Day-02/piece 11). Day-02/piece 8 shows all three.

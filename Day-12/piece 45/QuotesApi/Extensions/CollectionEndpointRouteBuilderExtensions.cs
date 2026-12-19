@@ -1,11 +1,10 @@
 using System.Security.Claims;
-using Microsoft.AspNetCore.Authorization;
 using QuotesApi.Auth;
+using QuotesApi.Commands;
 using QuotesApi.Contracts;
 using QuotesApi.Domain;
 using QuotesApi.Models;
 using QuotesApi.Repositories;
-using QuotesApi.Time;
 
 namespace QuotesApi.Extensions;
 
@@ -20,23 +19,21 @@ public static class CollectionEndpointRouteBuilderExtensions
     {
         var group = app.MapGroup("/api/collections");
 
+        // WRITE side: each endpoint builds a command, hands it to its handler, and turns the
+        // handler's status into an HTTP answer. The rules live in the handler and the aggregate.
         group.MapPost("/", async (
-            ICollectionRepository collections,
+            CreateCollectionHandler handler,
             CreateCollectionRequest request,
             ClaimsPrincipal user,
             CancellationToken ct) =>
         {
-            // The owner is whoever's token this is. It used to come from the request body,
-            // which let anyone create collections in someone else's name.
-            string? ownerId = CallerIdentity.GetOwnerId(user);
-            if (ownerId is null)
-                return Results.Forbid(); // a token that names no user can't own anything
+            CollectionCommandResult result = await handler.HandleAsync(
+                new CreateCollectionCommand(request.Name, user), ct);
 
-            // The constructor validates the name; invalid input throws DomainException (400).
-            var collection = new Collection(request.Name ?? string.Empty, ownerId);
+            if (result.Status == CollectionCommandStatus.Forbidden)
+                return Results.Forbid();
 
-            await collections.AddAsync(collection, ct);
-
+            Collection collection = result.Collection!;
             return Results.Created($"/api/collections/{collection.Id}", ToResponse(collection));
         })
         .RequireAuthorization(QuotePolicies.CanEditCollections);
@@ -85,77 +82,48 @@ public static class CollectionEndpointRouteBuilderExtensions
         });
 
         group.MapPost("/{id:int}/items", async (
-            ICollectionRepository collections,
-            IQuoteRepository quotes,
-            IClock clock,
-            IAuthorizationService authorization,
+            AddCollectionItemHandler handler,
             ClaimsPrincipal user,
             int id,
             AddCollectionItemRequest request,
             CancellationToken ct) =>
         {
-            var collection = await collections.GetByIdAsync(id, ct);
+            CollectionCommandResult result = await handler.HandleAsync(
+                new AddCollectionItemCommand(id, request.QuoteId, user), ct);
 
-            if (collection is null)
-                return CollectionNotFound(id);
-
-            // Only the collection's owner may change its items. Checked before looking at the
-            // request, so a non-owner learns nothing about which quote ids exist.
-            if (!(await authorization.AuthorizeAsync(user, collection, QuotePolicies.CanChangeOwnCollection)).Succeeded)
-                return Results.Forbid();
-
-            // A quote is a separate aggregate: the collection only stores its id, so checking
-            // that the quote exists is the endpoint's job. Non-positive ids skip the lookup and
-            // are rejected by the aggregate itself with a 400.
-            if (request.QuoteId > 0 && await quotes.GetByIdAsync(request.QuoteId, ct) is null)
+            return result.Status switch
             {
-                return Results.Problem(
+                CollectionCommandStatus.CollectionNotFound => CollectionNotFound(id),
+                CollectionCommandStatus.Forbidden => Results.Forbid(),
+                CollectionCommandStatus.QuoteNotFound => Results.Problem(
                     statusCode: StatusCodes.Status404NotFound,
                     title: "Quote not found",
-                    detail: $"Quote {request.QuoteId} does not exist.");
-            }
-
-            // The time comes from the injected clock, not DateTime.UtcNow, so tests can fix it.
-            // The domain stores a UTC DateTime, hence .UtcDateTime.
-            collection.AddItem(request.QuoteId, clock.UtcNow.UtcDateTime); // throws DomainException if a rule breaks
-
-            await collections.UpdateAsync(collection, ct);
-
-            return Results.Ok(ToResponse(collection));
+                    detail: $"Quote {request.QuoteId} does not exist."),
+                _ => Results.Ok(ToResponse(result.Collection!))
+            };
         })
         .RequireAuthorization(QuotePolicies.CanEditCollections);
 
         group.MapDelete("/{id:int}/items/{quoteId:int}", async (
-            ICollectionRepository collections,
-            IAuthorizationService authorization,
+            RemoveCollectionItemHandler handler,
             ClaimsPrincipal user,
             int id,
             int quoteId,
             CancellationToken ct) =>
         {
-            var collection = await collections.GetByIdAsync(id, ct);
+            CollectionCommandResult result = await handler.HandleAsync(
+                new RemoveCollectionItemCommand(id, quoteId, user), ct);
 
-            if (collection is null)
-                return CollectionNotFound(id);
-
-            if (!(await authorization.AuthorizeAsync(user, collection, QuotePolicies.CanChangeOwnCollection)).Succeeded)
-                return Results.Forbid();
-
-            // The aggregate throws (-> 400) if asked to remove a quote it does not hold. For HTTP,
-            // that case is "not found", so check first and answer 404.
-            if (!collection.ContainsQuote(quoteId))
+            return result.Status switch
             {
-                return Results.Problem(
+                CollectionCommandStatus.CollectionNotFound => CollectionNotFound(id),
+                CollectionCommandStatus.Forbidden => Results.Forbid(),
+                CollectionCommandStatus.QuoteNotInCollection => Results.Problem(
                     statusCode: StatusCodes.Status404NotFound,
                     title: "Quote not in collection",
-                    detail: $"Quote {quoteId} is not in collection {id}.");
-            }
-
-            collection.RemoveItem(quoteId);
-
-            await collections.UpdateAsync(collection, ct);
-
-            return Results.NoContent();
+                    detail: $"Quote {quoteId} is not in collection {id}."),
+                _ => Results.NoContent()
+            };
         })
         .RequireAuthorization(QuotePolicies.CanEditCollections);
 
