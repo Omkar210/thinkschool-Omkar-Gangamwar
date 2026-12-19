@@ -30,7 +30,7 @@ Decisions:
 |---|---|---|
 | 1 | Branch, copy piece 33, build, run the existing tests as the baseline | done |
 | 2 | Write side: three commands and handlers, endpoints made thin | done |
-| 3 | Read side: query and read model, 1 SQL command, same JSON | not started |
+| 3 | Read side: query and read model, 1 SQL command, same JSON | done |
 | 4 | Full test run, final README, PR | not started |
 
 ## Phase 1: baseline
@@ -97,3 +97,82 @@ What the 12 new tests check (each against the handler only):
 
 Limit: these unit tests use fakes for the repositories, so they prove the handler logic, not the SQL. The integration tests
 keep covering the SQL and the HTTP answers.
+
+## Phase 3: the read side (query and read model)
+
+### What changed
+
+| File | Change |
+|---|---|
+| `QuotesApi/Queries/GetCollectionQuotesQuery.cs` | the query record: `GetCollectionQuotesQuery(int CollectionId)` |
+| `QuotesApi/Queries/GetCollectionQuotesHandler.cs` | the handler. It uses `QuotesDbContext` directly (not the repository, not the aggregate) and runs **one** `AsNoTracking` projection query into `CollectionQuotesResponse`, the read model. Returns `null` if no collection has that id. |
+| `QuotesApi/Extensions/CollectionEndpointRouteBuilderExtensions.cs` | `GET /api/collections/{id}/quotes` now calls the handler; `null` becomes the same 404 as before. The old code (load aggregate, load quotes, rebuild the order in a dictionary) is gone from the endpoint. |
+| `QuotesApi/Extensions/InfrastructureServiceExtensions.cs` | `GetCollectionQuotesHandler` registered as scoped |
+| `QuotesApi.Tests.Integration/CollectionQuotesEndpointTests.cs` | one new test, `TheReadModel_IsAnsweredByExactlyOneSqlCommand` |
+
+The read model is the existing `CollectionQuotesResponse` (collection id, name, list of quote id, author, text). It already was the shape of
+the screen, so **the HTTP contract did not change**: same URL, same JSON, same 404.
+
+The write model and the read model now differ on purpose:
+
+| | Write model (`Collection` aggregate) | Read model (`CollectionQuotesResponse`) |
+|---|---|---|
+| Holds | collection id, name, owner, items as **quote ids** and `AddedAt`, a version number | collection id, name, quotes with **author and text** |
+| Shape | normalized (quote text lives only in `Quotes`) | denormalized for the screen (text copied next to the collection) |
+| Rules | name length, 50 items, no duplicates, only the owner changes it | none: it cannot change anything |
+| Loaded by | `ICollectionRepository` (tracked, so EF can save changes) | `QuotesDbContext` with `AsNoTracking` and `Select` |
+
+### The test was written first
+
+`TheReadModel_IsAnsweredByExactlyOneSqlCommand` creates 5 quotes and a collection, then counts the SQL commands one
+`GET /api/collections/{id}/quotes` sends.
+
+| Version | Result |
+|---|---|
+| Old read path (before the handler) | **failed**: `Expected: 1, Actual: 2` |
+| New query handler | **passed** (1 command) |
+
+The older test `TheNumberOfSqlCommands_DoesNotGrowWithTheNumberOfQuotes` (at most 2 commands for 20 quotes) still passes,
+as do the tests for order of addition, soft-deleted quotes, empty collection and unknown collection (6 tests in that class).
+
+### The SQL it sends (captured from the test; `docs/results/read-model-sql.txt`)
+
+```sql
+SELECT [c1].[Id], [c1].[Name], [s].[Id], [s].[Author], [s].[Text], [s].[Id0]
+FROM (
+    SELECT TOP(2) [c].[Id], [c].[Name]
+    FROM [Collections] AS [c]
+    WHERE [c].[Id] = @query_CollectionId
+) AS [c1]
+LEFT JOIN (
+    SELECT [q0].[Id], [q0].[Author], [q0].[Text], [c0].[Id] AS [Id0], [c0].[AddedAt], [c0].[CollectionId]
+    FROM [CollectionItems] AS [c0]
+    INNER JOIN (
+        SELECT [q].[Id], [q].[Author], [q].[Text]
+        FROM [Quotes] AS [q]
+        WHERE [q].[IsDeleted] = CAST(0 AS bit)
+    ) AS [q0] ON [c0].[QuoteId] = [q0].[Id]
+) AS [s] ON [c1].[Id] = [s].[CollectionId]
+ORDER BY [c1].[Id], [s].[AddedAt], [s].[Id0]
+```
+
+Reading it: `Collections` gives the name; `LEFT JOIN` keeps a collection that has no quotes (an empty list, not a 404);
+the inner `Quotes` subquery carries `IsDeleted = 0` (the global soft-delete filter, applied automatically); `ORDER BY ...
+AddedAt, Id0` keeps the order the quotes were added. The `TOP(2)` is how EF Core implements `SingleOrDefaultAsync`.
+Only 6 columns are read, no `OwnerId`, `IsDeleted` or `Version`.
+
+### Tests
+
+| Check | Command | Actual result |
+|---|---|---|
+| Read-side tests | `dotnet test QuotesApi.Tests.Integration --filter "FullyQualifiedName~CollectionQuotesEndpointTests"` | **6 passed** (1 new) |
+| Whole solution | `dotnet test QuotesApi.slnx -c Release` | **255 unit passed, 130 integration passed**, 0 failed, 0 skipped |
+
+### Leftovers and limits
+
+- `IQuoteRepository.GetByIdsAsync` (and its implementation) is no longer called by anything. I left it in place:
+  deleting it is a cleanup I was not asked for, and the repository interface is outside this exercise.
+- The read handler is not unit-tested with fakes: its value is the SQL it produces, which only a real SQL Server test
+  checks, so it is covered by the integration tests above.
+- The read model is a projection query, not a separate table. Reads are always current. A stored read model would be
+  faster for huge collections but would need to be updated on every write, which is more moving parts than this exercise asks for.

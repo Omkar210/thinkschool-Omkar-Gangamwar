@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using QuotesApi.Commands;
 using QuotesApi.Data;
+using QuotesApi.Queries;
 using QuotesApi.Repositories;
 using QuotesApi.Time;
 
@@ -39,6 +40,9 @@ public static class InfrastructureServiceExtensions
         services.AddScoped<CreateCollectionHandler>();
         services.AddScoped<AddCollectionItemHandler>();
         services.AddScoped<RemoveCollectionItemHandler>();
+
+        // Day 12: query handler (the read side). It uses the scoped DbContext directly.
+        services.AddScoped<GetCollectionQuotesHandler>();
 
         // No transient service here: the only one, CreateQuoteRequestValidator, was removed when
         // its rules moved into Quote.Create (Day-02/piece 11). Day-02/piece 8 shows all three.

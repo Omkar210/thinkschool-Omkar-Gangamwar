@@ -78,6 +78,25 @@ public sealed class CollectionQuotesEndpointTests : IDisposable
         Assert.True(_sql.Commands.Count <= 2, $"expected at most 2 SQL commands, got {_sql.Commands.Count}:\n{string.Join("\n", _sql.Commands)}");
     }
 
+    // Day 12 (CQRS-lite): the read side is its own query and read model, answered by ONE SQL
+    // command. The old path loaded the whole Collection aggregate first, then the quotes (2).
+    [Fact]
+    public async Task TheReadModel_IsAnsweredByExactlyOneSqlCommand()
+    {
+        HttpClient client = _factory.CreateAuthenticatedClient();
+        var quoteIds = new List<int>();
+        for (int i = 1; i <= 5; i++)
+            quoteIds.Add(await CreateQuoteAsync(client, $"Author {i}", $"Quote {i}."));
+        int collectionId = await CreateCollectionAsync(client, quoteIds.ToArray());
+
+        _sql.IsCounting = true;
+        HttpResponseMessage response = await client.GetAsync($"/api/collections/{collectionId}/quotes");
+        _sql.IsCounting = false;
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Single(_sql.Commands);
+    }
+
     [Fact]
     public async Task AnEmptyCollection_ReturnsAnEmptyList()
     {

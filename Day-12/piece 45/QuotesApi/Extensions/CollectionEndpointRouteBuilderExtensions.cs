@@ -3,7 +3,7 @@ using QuotesApi.Auth;
 using QuotesApi.Commands;
 using QuotesApi.Contracts;
 using QuotesApi.Domain;
-using QuotesApi.Models;
+using QuotesApi.Queries;
 using QuotesApi.Repositories;
 
 namespace QuotesApi.Extensions;
@@ -53,32 +53,19 @@ public static class CollectionEndpointRouteBuilderExtensions
 
         // The quotes of a collection, with their text. A collection stores only quote ids (quotes
         // are a separate aggregate), so the text has to be looked up.
+        // READ side: a query and its read model. The handler goes straight to the database in one
+        // command; it does not load the Collection aggregate (see GetCollectionQuotesHandler).
         group.MapGet("/{id:int}/quotes", async (
-            ICollectionRepository collections,
-            IQuoteRepository quotes,
+            GetCollectionQuotesHandler handler,
             int id,
             CancellationToken ct) =>
         {
-            var collection = await collections.GetByIdAsync(id, ct);
+            CollectionQuotesResponse? page = await handler.HandleAsync(new GetCollectionQuotesQuery(id), ct);
 
-            if (collection is null)
+            if (page is null)
                 return CollectionNotFound(id);
 
-            // One query for all the quotes (it was one query per item: the N+1 problem). The
-            // database returns them in any order, so they are put back in the order they were
-            // added to the collection. An id whose quote is gone (soft-deleted) is skipped.
-            List<int> quoteIds = collection.Items.Select(item => item.QuoteId).ToList();
-            IReadOnlyList<Quote> loaded = await quotes.GetByIdsAsync(quoteIds, ct);
-            Dictionary<int, Quote> byId = loaded.ToDictionary(quote => quote.Id);
-
-            var found = new List<QuoteResponse>();
-            foreach (int quoteId in quoteIds)
-            {
-                if (byId.TryGetValue(quoteId, out Quote? quote))
-                    found.Add(new QuoteResponse(quote.Id, quote.Author, quote.Text));
-            }
-
-            return Results.Ok(new CollectionQuotesResponse(collection.Id, collection.Name, found));
+            return Results.Ok(page);
         });
 
         group.MapPost("/{id:int}/items", async (
