@@ -40,6 +40,47 @@ public static class QuoteEndpointRouteBuilderExtensions
             return Results.Ok(response);
         });
 
+        // Several quotes by id in one request: GET /api/quotes/batch?ids=3&ids=1&ids=2
+        // One SQL command for any number of ids (IQuoteRepository.GetByIdsAsync). The route is
+        // "batch", which the "{id:int}" route below can never match, so the two do not clash.
+        group.MapGet("/batch", async (
+            IQuoteRepository repository,
+            // The limit is the same MaxPageSize that caps GET /api/quotes, re-read per request.
+            IOptionsSnapshot<QuotesOptions> quotesOptions,
+            int[] ids,
+            CancellationToken ct) =>
+        {
+            int maxIds = quotesOptions.Value.MaxPageSize;
+            string? problem = null;
+            if (ids.Length == 0)
+                problem = "Give at least one id, for example ?ids=1&ids=2.";
+            else if (ids.Length > maxIds)
+                problem = $"Ask for at most {maxIds} ids at a time.";
+            else if (ids.Any(id => id <= 0))
+                problem = "Every id must be a positive number.";
+
+            if (problem is not null)
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["ids"] = [problem] });
+
+            // The same id twice is looked up once. The database returns rows in any order, so the
+            // answer is put back in the order the caller asked for.
+            List<int> wanted = ids.Distinct().ToList();
+            IReadOnlyList<Quote> loaded = await repository.GetByIdsAsync(wanted, ct);
+            Dictionary<int, Quote> byId = loaded.ToDictionary(quote => quote.Id);
+
+            var items = new List<QuoteResponse>();
+            var missing = new List<int>();
+            foreach (int id in wanted)
+            {
+                if (byId.TryGetValue(id, out Quote? quote))
+                    items.Add(new QuoteResponse(quote.Id, quote.Author, quote.Text));
+                else
+                    missing.Add(id); // unknown or soft-deleted
+            }
+
+            return Results.Ok(new QuoteBatchResponse(items, missing));
+        });
+
         group.MapGet("/{id:int}", async (
             IQuoteRepository repository,
             int id,
