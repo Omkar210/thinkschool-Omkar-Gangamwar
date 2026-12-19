@@ -44,6 +44,10 @@ public static class InfrastructureServiceExtensions
         // Day 12: query handler (the read side). It uses the scoped DbContext directly.
         services.AddScoped<GetCollectionQuotesHandler>();
 
+        // Day 12 / piece 46: the same query written with Dapper, for the EF-vs-Dapper comparison.
+        // Not used by any endpoint.
+        services.AddScoped<GetCollectionQuotesDapperHandler>();
+
         // No transient service here: the only one, CreateQuoteRequestValidator, was removed when
         // its rules moved into Quote.Create (Day-02/piece 11). Day-02/piece 8 shows all three.
 
