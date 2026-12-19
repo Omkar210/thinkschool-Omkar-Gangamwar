@@ -25,7 +25,7 @@ Exercise: paste both implementations, the timing comparison, and a one-paragraph
 | 1 | Scaffold from piece 45, add Dapper, baseline tests | done |
 | 2 | Dapper handler and a test that its answer equals the EF answer | done |
 | 3 | Timing harness, results, SQL comparison | done |
-| 4 | Final README: both implementations, timing table, the rule, concepts, mentor questions | not started |
+| 4 | Final README: both implementations, timing table, the rule, concepts, mentor questions | done (PR on request) |
 
 ## Phase 1: scaffold and baseline
 
@@ -216,3 +216,170 @@ mostly not the SQL text: the database does about the same work for both. The dif
 |---|---|---|
 | Timing harness alone | see above | **passed** (2 m 11 s), wrote `docs/results/timing-results.md` |
 | Whole solution, harness off | `dotnet test QuotesApi.slnx -c Release` | **255 unit passed; 145 integration passed, 1 skipped (the timing harness), 0 failed** |
+
+## The exercise answer in one place
+
+### Implementation 1: EF Core (`QuotesApi/Queries/GetCollectionQuotesHandler.cs`)
+
+```csharp
+public async Task<CollectionQuotesResponse?> HandleAsync(GetCollectionQuotesQuery query, CancellationToken ct)
+{
+    var page = await _db.Collections
+        .AsNoTracking()
+        .Where(collection => collection.Id == query.CollectionId)
+        .Select(collection => new
+        {
+            collection.Id,
+            collection.Name,
+            Quotes = (
+                from item in collection.Items
+                join quote in _db.Quotes on item.QuoteId equals quote.Id
+                orderby item.AddedAt, EF.Property<int>(item, "Id")
+                select new QuoteResponse(quote.Id, quote.Author, quote.Text)).ToList()
+        })
+        .SingleOrDefaultAsync(ct);
+
+    if (page is null)
+        return null;
+
+    return new CollectionQuotesResponse(page.Id, page.Name, page.Quotes);
+}
+```
+
+### Implementation 2: Dapper (`QuotesApi/Queries/GetCollectionQuotesDapperHandler.cs`)
+
+```csharp
+private const string Sql = """
+    SELECT c.Id AS CollectionId, c.Name AS CollectionName,
+           q.Id AS QuoteId, q.Author AS Author, q.[Text] AS QuoteText
+    FROM Collections AS c
+    LEFT JOIN CollectionItems AS i ON i.CollectionId = c.Id
+    LEFT JOIN Quotes AS q ON q.Id = i.QuoteId AND q.IsDeleted = 0
+    WHERE c.Id = @CollectionId
+    ORDER BY i.AddedAt, i.Id
+    """;
+
+public async Task<CollectionQuotesResponse?> HandleAsync(GetCollectionQuotesQuery query, CancellationToken ct)
+{
+    var connection = _db.Database.GetDbConnection();
+
+    var command = new CommandDefinition(Sql, new { query.CollectionId }, cancellationToken: ct);
+    IEnumerable<Row> rows = await connection.QueryAsync<Row>(command);
+
+    Row? first = null;
+    var quotes = new List<QuoteResponse>();
+    foreach (Row row in rows)
+    {
+        first ??= row;
+
+        if (row.QuoteId is null)
+            continue; // collection with no quotes, or a soft-deleted quote
+
+        quotes.Add(new QuoteResponse(row.QuoteId.Value, row.Author!, row.QuoteText!));
+    }
+
+    if (first is null)
+        return null;
+
+    return new CollectionQuotesResponse(first.CollectionId, first.CollectionName, quotes);
+}
+```
+
+Both return the same `CollectionQuotesResponse`. 5 integration tests compare their answers as JSON (order, soft-deleted quote, all
+quotes deleted, empty collection, unknown collection).
+
+### Timing comparison (Release, SQL Server 2022 in local Docker, 2000 timed calls per version per round, 3 rounds)
+
+| Quotes | Version | p50 ms | p99 ms | KB allocated per call |
+|---|---|---|---|---|
+| 5 | EF Core | 2.60 to 2.93 | 4.87 to 7.69 | 165.5 |
+| 5 | Dapper | 2.13 to 2.42 | 3.93 to 5.57 | 109.2 |
+| 50 | EF Core | 2.97 to 3.00 | 5.69 to 5.79 | 198.1 |
+| 50 | Dapper | 2.87 to 2.90 | 5.27 to 5.47 | 128.0 |
+
+Dapper was faster in all 3 rounds: 1.21x to 1.22x at p50 for 5 quotes, 1.03x to 1.04x for 50 quotes, with about one third less
+memory allocated. In absolute terms that is about 0.5 ms and 0.1 ms per call. Full tables: `docs/results/timing-results.md`.
+
+### My rule for a teammate: Dapper or EF
+
+Use EF Core by default, and drop to Dapper only for a read path that you have measured and that meets all of these
+conditions: it is read-only (no change tracking or saving needed), it is hot enough that a fixed cost of about 0.1 to 0.5 ms
+and about one third more memory per call matters (thousands of calls per second, or a tight latency budget), a profile or trace
+shows the .NET side of the call and not the database as the cost, and you can pay for what EF did for you: write the soft-delete
+filter and the column names by hand, add a test that proves the Dapper answer equals the EF answer, and accept that a renamed
+column now fails at run time. Also drop to Dapper when the SQL you need (window functions, CTEs, hints, bulk reads) is awkward to
+express in LINQ. For this collection page the measured gain was small, because one database round trip of 2 to 3 ms dominates,
+so I would keep EF here; the first fix for a slow endpoint is still the SQL and the indexes (the N+1 and covering index work in
+pieces 43 and 44 gave 10x, this gives 1.2x), and Dapper comes after those.
+
+## Concepts, in plain words
+
+- **ORM (Object-Relational Mapper):** EF Core translates C# (LINQ) into SQL, tracks changes, and builds objects from rows.
+  That convenience costs a little time and memory on every call.
+- **Micro-ORM:** Dapper only runs SQL you write and maps rows to objects by column name. It has no change tracker, no LINQ
+  translation, no model, so it does less work per call and gives you less help.
+- **Global query filter:** an EF rule applied to every query on an entity (here `NOT IsDeleted` on `Quotes`). Dapper does not see it.
+  Whoever writes raw SQL must repeat the rule. This is the main safety risk of dropping to Dapper.
+- **Parameterised query:** the value travels separately from the SQL text (`@CollectionId`), so it cannot change the SQL. Both versions do this.
+- **Flat rows to a nested object:** SQL returns a table; the screen wants "collection with a list of quotes". EF groups the
+  rows itself, with Dapper you write the loop.
+- **Warm-up:** the first calls pay one-time costs (compiling the EF query, JIT compiling code). A fair timing ignores them.
+- **Percentiles:** p50 is the typical call, p99 is the slowest 1 in 100. Averages hide slow calls, so report percentiles.
+- **LEFT JOIN with the filter in `ON`:** a filter on the right-hand table in `WHERE` turns a LEFT JOIN into an inner join and
+  loses rows; in `ON` it only decides which right-hand rows match.
+
+Python comparison: EF Core is like SQLAlchemy ORM (models, sessions, change tracking), Dapper is like running
+`cursor.execute(sql, params)` (or SQLAlchemy `text()`) and turning each row into a Pydantic model by hand. The same advice applies:
+use the ORM until a profile shows the ORM layer is the cost.
+
+## What if I change X
+
+| Change | Expected effect | Basis |
+|---|---|---|
+| Remove `AND q.IsDeleted = 0` from the Dapper SQL | deleted quotes appear; 2 of the 5 equality tests fail | measured in phase 2 |
+| Move `IsDeleted = 0` from `ON` to `WHERE` | a collection whose quotes are all deleted looks unknown (null instead of an empty list); the "all quotes deleted" test fails | reasoned from the SQL, covered by a test, not run as a mutation |
+| Database on another machine (1 ms network) | both versions get about 1 ms slower; the difference in milliseconds stays about the same, so the percentage gain shrinks | reasoned, not measured |
+| Many more rows per collection | the share of time in the library shrinks, the gain tends toward the 3 to 4% seen at 50 quotes | partly measured (5 against 50) |
+| Rename the column `Text` | the Dapper handler fails at run time; the EF handler fails at build time (or is fixed by the migration) | reasoned |
+| Use Dapper for writes | you lose change tracking, the version check (optimistic concurrency) and the aggregate rules unless you rewrite them | reasoned, not tried |
+
+## Playbook: when an endpoint is slow, in this order
+
+1. Measure first (trace, `Stopwatch`, k6), do not guess.
+2. Count the SQL commands. More than one per request for a list is an N+1: fix that (piece 43).
+3. Look at the plan and indexes (piece 44, covering index): this gave 10x.
+4. Project only the needed columns with `Select` and use `AsNoTracking` for reads (piece 42, piece 45).
+5. Only then consider Dapper for that one query, with an equality test against the EF version.
+6. Write down the measured gain. If it is under about 10%, keep EF.
+
+## Mentor review questions, with short answers
+
+1. **Why did you compare against the EF handler on the same connection?** Same pool and same database, so the numbers show the query code, not different setup.
+2. **Why is the gain so small?** Both send one SQL command and the database round trip (2 to 3 ms) dominates. EF adds only about 0.1 to 0.5 ms.
+3. **What is the biggest risk of the Dapper version?** Raw SQL skips the soft-delete filter, so a forgotten `IsDeleted = 0` leaks deleted data.
+4. **Is allocation a better reason than speed here?** Possibly: one third less memory per call lowers garbage-collection pressure under load. I did not measure GC pauses.
+5. **What did you not measure?** HTTP, JSON, authentication, a remote database, many concurrent clients, GC pauses. This is a single-thread, one-machine measurement.
+
+## Quiz (answers can wait)
+
+1. Why must the Dapper SQL contain `IsDeleted = 0` while the EF query does not?
+2. Why is the `IsDeleted` test in the `ON` clause and not in `WHERE`?
+3. Why are EF and Dapper calls interleaved and not run as two blocks?
+4. What does the p99 column tell you that the mean does not?
+5. A teammate wants Dapper for a `POST` that creates an order. What do you ask?
+
+## Limits
+
+- One query, one machine, Docker SQL Server on the same host, single caller at a time. The results show the direction and the size
+  of the .NET-side difference, not production latency.
+- The Dapper handler is not served by any endpoint. Nothing in the app changed behaviour.
+- Dapper added one NuGet package (2.1.100), approved before it was added.
+- Single-command count: EF was counted by a test; Dapper is one `QueryAsync` call by construction, not counted by a test.
+
+## Phase 4: final results log
+
+| Check | Command | Actual result |
+|---|---|---|
+| Whole solution, harness off (last run, after phase 3; phase 4 changed only this README) | `dotnet test QuotesApi.slnx -c Release` | **255 unit passed; 145 integration passed, 1 skipped (timing harness), 0 failed** |
+| Timing harness | `QUOTES_RUN_TIMING=1`, filter `CollectionQuotesTimingTests` | passed, results in `docs/results/timing-results.md` |
+| Not run | load test over HTTP, other databases, GC pause measurement, BenchmarkDotNet | |
