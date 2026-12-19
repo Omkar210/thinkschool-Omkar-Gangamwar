@@ -1,0 +1,16 @@
+SELECT [c1].[Id], [c1].[Name], [s].[Id], [s].[Author], [s].[Text], [s].[Id0]
+FROM (
+    SELECT TOP(2) [c].[Id], [c].[Name]
+    FROM [Collections] AS [c]
+    WHERE [c].[Id] = @query_CollectionId
+) AS [c1]
+LEFT JOIN (
+    SELECT [q0].[Id], [q0].[Author], [q0].[Text], [c0].[Id] AS [Id0], [c0].[AddedAt], [c0].[CollectionId]
+    FROM [CollectionItems] AS [c0]
+    INNER JOIN (
+        SELECT [q].[Id], [q].[Author], [q].[Text]
+        FROM [Quotes] AS [q]
+        WHERE [q].[IsDeleted] = CAST(0 AS bit)
+    ) AS [q0] ON [c0].[QuoteId] = [q0].[Id]
+) AS [s] ON [c1].[Id] = [s].[CollectionId]
+ORDER BY [c1].[Id], [s].[AddedAt], [s].[Id0]
