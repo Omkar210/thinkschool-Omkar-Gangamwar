@@ -331,7 +331,7 @@ States and edges exercised:
 - **loading**: unit test checks "Loading quote..." before the response; in the browser the detail showed "Loading quote..." while the delayed request was pending.
 - **loaded**: real API, clicked the 2nd row: `Quote #3`, text and author matched the row. Ids are NOT contiguous (row 2 is id 3, because id 2 was removed), so the component uses `quote.id` and never row position.
 - **error**: unit tests for 500 and for network failure (status 0, "Cannot reach the API"). Real `GET /api/quotes/99999` returned 404 with curl.
-- **404 / "empty"**: unit test shows "That quote does not exist (404). It may have been deleted." and `quote()` stays `null`. I did not trigger a 404 from the real UI, because that needs deleting a quote under an open detail (needs a token).
+- **404 / "empty"**: unit test shows "That quote does not exist (404). It may have been deleted." and `quote()` stays `null`. Checked by hand in the real UI afterwards: opened a detail, deleted that id in Postman (`DELETE /api/quotes/{id}`), and the 404 message showed. Same by hand for the error state (API stopped) and the last page.
 - **stale-response race**: unit test (`first.cancelled === true`). In the real browser I delayed the first detail request by 1500 ms (patched `XMLHttpRequest.send`), clicked row 3, then row 4 within 100 ms. Final detail was `Quote #5`, matching row 4's text; the delayed request never overwrote it.
 - **stale text under a new id**: unit test checks `quote()` is `null` and "Loading" shows while the next id loads.
 
