@@ -256,8 +256,8 @@ Evidence from this machine (2026-12-21):
 |---|---|
 | `npm run build` | passed, main bundle 140.90 kB, no warnings |
 | `npm test -- --watch=false` | 7 of 7 tests passed |
-| Browser against a mock of the API contract (Node server on :5282, 12 quotes) | passed, see below |
-| Run against the real QuotesApi | **not run**: Docker Desktop was off, so SQL Server was unavailable. The mock returns the same JSON shape as `QuotePageResponse`. |
+| First run before Docker was up: browser against a mock of the API contract (Node server on :5282, 12 quotes) | passed, see below |
+| Run against the real QuotesApi (SQL Server in Docker, API on :5282, app on :4200 via proxy) | page 1 passed: 13 quotes seeded with Postman, UI showed `1-5 of 13` and `Page 1 of 3`, Previous disabled, Next enabled (user screenshot). Pages 2 and 3 were not re-checked against the real API; they were checked against the mock and in unit tests. |
 
 States and edges exercised in the browser (zone check: `typeof window.Zone === "undefined"`, so truly zoneless):
 - initial: `1-5 of 12`, `Page 1 of 3`, 5 rows.
