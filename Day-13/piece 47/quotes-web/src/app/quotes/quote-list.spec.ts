@@ -1,0 +1,122 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { QuoteList } from './quote-list';
+import { QuotePage } from './quote.models';
+
+function pageOf(page: number, size: number, totalCount: number, count: number): QuotePage {
+  const items = Array.from({ length: count }, (_, i) => ({
+    id: (page - 1) * size + i + 1,
+    author: `Author ${i + 1}`,
+    text: `Text ${i + 1}`,
+  }));
+  return { page, size, totalCount, items };
+}
+
+describe('QuoteList', () => {
+  let http: HttpTestingController;
+
+  function create() {
+    const fixture = TestBed.createComponent(QuoteList);
+    fixture.detectChanges();
+    return fixture;
+  }
+  // The effect issues the request on the first change detection; match it by page and size.
+  function expectRequest(page: number, size: number) {
+    return http.expectOne((r) => r.url === '/api/quotes' && r.params.get('page') === `${page}` && r.params.get('size') === `${size}`);
+  }
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    http = TestBed.inject(HttpTestingController);
+  });
+  afterEach(() => http.verify());
+
+  it('shows loading, then the quotes, with the range computed from the response', async () => {
+    const fixture = create();
+    expect(fixture.nativeElement.textContent).toContain('Loading');
+    expectRequest(1, 5).flush(pageOf(1, 5, 12, 5));
+    await fixture.whenStable();
+    const rows = fixture.nativeElement.querySelectorAll('li');
+    expect(rows.length).toBe(5);
+    expect(fixture.componentInstance.rangeLabel()).toBe('1-5 of 12');
+    expect(fixture.componentInstance.totalPages()).toBe(3);
+  });
+
+  it('computed values update when page changes, then when page size changes', async () => {
+    const fixture = create();
+    const cmp = fixture.componentInstance;
+    expectRequest(1, 5).flush(pageOf(1, 5, 12, 5));
+    await fixture.whenStable();
+
+    cmp.next();
+    await fixture.whenStable();
+    expectRequest(2, 5).flush(pageOf(2, 5, 12, 5));
+    expect(cmp.rangeLabel()).toBe('6-10 of 12');
+
+    cmp.next();
+    await fixture.whenStable();
+    expectRequest(3, 5).flush(pageOf(3, 5, 12, 2));
+    expect(cmp.rangeLabel()).toBe('11-12 of 12');
+    expect(cmp.hasNext()).toBe(false);
+
+    cmp.changePageSize(10);
+    await fixture.whenStable();
+    expectRequest(1, 10).flush(pageOf(1, 10, 12, 10));
+    expect(cmp.page()).toBe(1);
+    expect(cmp.totalPages()).toBe(2);
+  });
+
+  it('shows the empty state when the API has no quotes', async () => {
+    const fixture = create();
+    expectRequest(1, 5).flush(pageOf(1, 5, 0, 0));
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).toContain('No quotes yet.');
+    expect(fixture.componentInstance.rangeLabel()).toBe('No quotes');
+    expect(fixture.componentInstance.totalPages()).toBe(1);
+  });
+
+  it('shows an error with Retry on 500 and recovers on retry', async () => {
+    const fixture = create();
+    expectRequest(1, 5).flush('boom', { status: 500, statusText: 'Server Error' });
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('[role=alert]').textContent).toContain('500');
+
+    fixture.componentInstance.retry();
+    await fixture.whenStable();
+    expectRequest(1, 5).flush(pageOf(1, 5, 1, 1));
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelectorAll('li').length).toBe(1);
+  });
+
+  it('says the API is unreachable on a network error (status 0)', async () => {
+    const fixture = create();
+    expectRequest(1, 5).error(new ProgressEvent('error'));
+    await fixture.whenStable();
+    expect(fixture.componentInstance.errorMessage()).toContain('Cannot reach the API');
+  });
+
+  it('falls back to the last real page when the data shrinks under the current page', async () => {
+    const fixture = create();
+    const cmp = fixture.componentInstance;
+    expectRequest(1, 5).flush(pageOf(1, 5, 12, 5));
+    await fixture.whenStable();
+    cmp.page.set(3);
+    await fixture.whenStable();
+    expectRequest(3, 5).flush(pageOf(3, 5, 0, 0)); // all quotes gone
+    await fixture.whenStable();
+    expect(cmp.page()).toBe(1);
+    expectRequest(1, 5).flush(pageOf(1, 5, 0, 0));
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).toContain('Page 1 of 1');
+  });
+
+  it('cancels the stale request when the page changes quickly', async () => {
+    const fixture = create();
+    const first = expectRequest(1, 5);
+    fixture.componentInstance.page.set(2);
+    await fixture.whenStable();
+    expect(first.cancelled).toBe(true);
+    expectRequest(2, 5).flush(pageOf(2, 5, 12, 5));
+  });
+});
