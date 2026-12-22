@@ -1,0 +1,49 @@
+<form [formRoot]="signInForm" class="quote-form" aria-labelledby="sign-in-title">
+  <h2 id="sign-in-title">Sign in to add quotes</h2>
+
+  @if (formError()) {
+    <p class="form-error" role="alert">{{ formError() }}</p>
+  }
+
+  <div class="field">
+    <label for="email">Email</label>
+    <input
+      id="email"
+      type="email"
+      autocomplete="username"
+      [formField]="signInForm.email"
+      [attr.aria-invalid]="signInForm.email().invalid() && signInForm.email().touched()"
+      aria-describedby="email-error"
+    />
+    <p id="email-error" class="error">
+      @if (signInForm.email().touched()) {
+        @for (error of signInForm.email().errors(); track error.kind) {
+          {{ error.message }}
+        }
+      }
+    </p>
+  </div>
+
+  <div class="field">
+    <label for="password">Password</label>
+    <input
+      id="password"
+      type="password"
+      autocomplete="current-password"
+      [formField]="signInForm.password"
+      [attr.aria-invalid]="signInForm.password().invalid() && signInForm.password().touched()"
+      aria-describedby="password-error"
+    />
+    <p id="password-error" class="error">
+      @if (signInForm.password().touched()) {
+        @for (error of signInForm.password().errors(); track error.kind) {
+          {{ error.message }}
+        }
+      }
+    </p>
+  </div>
+
+  <button type="submit" [attr.aria-disabled]="signInForm().submitting()">
+    {{ signInForm().submitting() ? 'Signing in...' : 'Sign in' }}
+  </button>
+</form>

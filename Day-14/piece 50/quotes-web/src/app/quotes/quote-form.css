@@ -1,0 +1,11 @@
+.quote-form { max-width: 40rem; margin: 2rem auto; font-family: system-ui, sans-serif; }
+.field { margin-bottom: 1rem; }
+label { display: block; font-weight: 600; margin-bottom: 0.25rem; }
+input, textarea { width: 100%; box-sizing: border-box; padding: 0.5rem; font: inherit; border: 1px solid #767676; border-radius: 4px; }
+input:focus-visible, textarea:focus-visible, button:focus-visible { outline: 3px solid #1a56db; outline-offset: 2px; }
+input[aria-invalid='true'], textarea[aria-invalid='true'] { border: 2px solid #b00020; }
+.hint { margin: 0.25rem 0 0; color: #444; font-size: 0.875rem; }
+.error { margin: 0.25rem 0 0; color: #b00020; font-size: 0.875rem; min-height: 1.2em; }
+.form-error { color: #b00020; border: 1px solid #b00020; padding: 0.5rem; border-radius: 4px; }
+.saved { color: #0b6b2c; min-height: 1.2em; }
+button[aria-disabled='true'] { opacity: 0.6; cursor: progress; }
