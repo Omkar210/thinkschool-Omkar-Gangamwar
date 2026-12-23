@@ -1,0 +1,19 @@
+<aside class="detail" aria-label="Quote detail">
+  <button type="button" class="close" (click)="closed.emit()">Close</button>
+
+  @switch (status()) {
+    @case ('loading') {
+      <p role="status">Loading quote...</p>
+    }
+    @case ('error') {
+      <p role="alert" class="error">{{ errorMessage() }}</p>
+    }
+    @case ('loaded') {
+      @if (quote(); as q) {
+        <h2>Quote #{{ q.id }}</h2>
+        <blockquote>{{ q.text }}</blockquote>
+        <p>by <cite>{{ q.author }}</cite></p>
+      }
+    }
+  }
+</aside>

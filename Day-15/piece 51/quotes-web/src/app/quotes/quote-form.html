@@ -1,0 +1,52 @@
+<form [formRoot]="quoteForm" class="quote-form" aria-labelledby="form-title">
+  <h2 id="form-title">Add a quote</h2>
+
+  @if (formError()) {
+    <p class="form-error" role="alert">{{ formError() }}</p>
+  }
+
+  <div class="field">
+    <label for="author">Author</label>
+    <input
+      id="author"
+      type="text"
+      autocomplete="off"
+      [formField]="quoteForm.author"
+      [attr.aria-invalid]="quoteForm.author().invalid() && quoteForm.author().touched()"
+      aria-describedby="author-hint author-error"
+    />
+    <p id="author-hint" class="hint">Up to {{ authorMax }} characters.</p>
+    <p id="author-error" class="error">
+      @if (quoteForm.author().touched()) {
+        @for (error of quoteForm.author().errors(); track error.kind) {
+          {{ error.message }}
+        }
+      }
+    </p>
+  </div>
+
+  <div class="field">
+    <label for="text">Quote</label>
+    <textarea
+      id="text"
+      rows="4"
+      [formField]="quoteForm.text"
+      [attr.aria-invalid]="quoteForm.text().invalid() && quoteForm.text().touched()"
+      aria-describedby="text-hint text-error"
+    ></textarea>
+    <p id="text-hint" class="hint">{{ textLength() }} of {{ textMax }} characters.</p>
+    <p id="text-error" class="error">
+      @if (quoteForm.text().touched()) {
+        @for (error of quoteForm.text().errors(); track error.kind) {
+          {{ error.message }}
+        }
+      }
+    </p>
+  </div>
+
+  <button type="submit" [attr.aria-disabled]="quoteForm().submitting()">
+    {{ quoteForm().submitting() ? 'Saving...' : 'Add quote' }}
+  </button>
+
+  <p role="status" class="saved">{{ savedMessage() }}</p>
+</form>
