@@ -1,0 +1,20 @@
+<article class="detail">
+  <a routerLink="/quotes" queryParamsHandling="preserve">Back to quotes</a>
+
+  @switch (status()) {
+    @case ('loading') {
+      <p role="status">Loading quote...</p>
+    }
+    @case ('error') {
+      <p role="alert" class="error">{{ errorMessage() }}</p>
+    }
+    @case ('loaded') {
+      @if (quote(); as q) {
+        <h1>Quote #{{ q.id }}</h1>
+        <!-- Same name as the row in the list: the browser morphs one into the other. -->
+        <blockquote [style.view-transition-name]="'quote-' + q.id">{{ q.text }}</blockquote>
+        <p>by <cite>{{ q.author }}</cite></p>
+      }
+    }
+  }
+</article>
