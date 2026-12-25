@@ -297,7 +297,7 @@ Also fixed before deploying: the production build inlines critical CSS with an i
 - The "Page not found" screen has no page styling.
 - Sign-in and adding a quote do not work on the live site: users exist only in Development.
 - The `X-Authorization` path (writes through the proxy) is therefore untested.
-- The GitHub workflow has not run yet; it runs after merge to main.
+- The first GitHub workflow run failed at Azure login (AADSTS700213): the federated credential used the name-only subject, GitHub sends owner and repository ids too. Fixed; the re-run deployed successfully.
 - The Application Insights connection string is still a stored Container App secret.
 - The copied Week-1 API reports vulnerable NuGet packages (NU1902, NU1903).
 

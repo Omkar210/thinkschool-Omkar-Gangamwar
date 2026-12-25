@@ -137,7 +137,10 @@ $siteId = Invoke-Az staticwebapp show -g $rg -n $siteName --query id -o tsv
 Write-Host '7. Identity for GitHub Actions (federated, no secret)'
 Invoke-Az identity create -g $rg -n $githubIdentity -l $location -o none
 $github = Invoke-Az identity show -g $rg -n $githubIdentity -o json | ConvertFrom-Json
-Invoke-Az identity federated-credential create -g $rg --identity-name $githubIdentity -n main-branch --issuer 'https://token.actions.githubusercontent.com' --subject "repo:${repository}:ref:refs/heads/main" --audiences 'api://AzureADTokenExchange' -o none
+# GitHub puts the numeric owner and repository ids in the token's subject. The name-only
+# form is rejected with AADSTS700213.
+$subject = gh api "repos/$repository" --jq '"repo:\(.owner.login)@\(.owner.id)/\(.name)@\(.id):ref:refs/heads/main"'
+Invoke-Az identity federated-credential create -g $rg --identity-name $githubIdentity -n main-branch --issuer 'https://token.actions.githubusercontent.com' --subject $subject --audiences 'api://AzureADTokenExchange' -o none
 Invoke-Az role assignment create --assignee-object-id $github.principalId --assignee-principal-type ServicePrincipal --role Contributor --scope $siteId | Out-Null
 gh variable set AZURE_CLIENT_ID --repo $repository --body $github.clientId
 gh variable set AZURE_TENANT_ID --repo $repository --body $tenantId
