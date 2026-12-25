@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- This repository uses SHA-256 commit ids, which SourceLink rejects. -->
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <ContainerRepository>quotes-proxy</ContainerRepository>
+    <ContainerBaseImage>mcr.microsoft.com/dotnet/aspnet:10.0-alpine</ContainerBaseImage>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Gets a token from the container's Managed Identity. No secret is configured anywhere. -->
+    <PackageReference Include="Azure.Identity" Version="1.21.0" />
+  </ItemGroup>
+</Project>

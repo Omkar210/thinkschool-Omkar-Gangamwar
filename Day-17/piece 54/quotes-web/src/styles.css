@@ -1,0 +1,12 @@
+/* You can add global styles to this file, and also import other style files */
+nav[aria-label='Main'] { display: flex; gap: 1rem; max-width: 40rem; margin: 1rem auto; font-family: system-ui, sans-serif; }
+nav[aria-label='Main'] a.active { font-weight: bold; }
+
+::view-transition-group(*) { animation-duration: 0.3s; }
+
+/* Some people get motion sickness: no animation for them. */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) { animation: none !important; }
+}
