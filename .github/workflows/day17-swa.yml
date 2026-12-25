@@ -1,0 +1,57 @@
+# Publishes the Day 17 Angular site to Azure Static Web Apps.
+# Azure sign-in uses GitHub's OIDC token, so no secret is stored in this repository.
+name: day17-swa
+
+on:
+  push:
+    branches: [main]
+    paths: ["Day-17/piece 54/quotes-web/**", ".github/workflows/day17-swa.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    # The repository is mirrored to another organisation, which has no Azure access.
+    if: github.repository == 'Omkar210/thinkschool-Omkar-Gangamwar'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Not actions/checkout: this repository uses SHA-256 object ids (see ci.yml).
+      - name: Checkout (SHA-256 repository)
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          AUTH=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH" fetch --depth=1 origin "$GITHUB_REF"
+          git checkout --detach FETCH_HEAD
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Test and build
+        working-directory: Day-17/piece 54/quotes-web
+        run: |
+          npm ci
+          npx ng test --watch=false
+          npx ng build
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy
+        working-directory: Day-17/piece 54/quotes-web
+        env:
+          SWA_NAME: ${{ vars.SWA_NAME }}
+        run: |
+          token=$(az staticwebapp secrets list -n "$SWA_NAME" --query properties.apiKey -o tsv)
+          echo "::add-mask::$token"
+          SWA_CLI_DEPLOYMENT_TOKEN="$token" npx --yes @azure/static-web-apps-cli@2 deploy dist/quotes-web/browser --env production
