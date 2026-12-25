@@ -242,7 +242,7 @@ Azure resources and identity wiring are in [`infra/deploy.ps1`](infra/deploy.ps1
 | Lighthouse mobile | 99 / 100 / 100 / 100 |
 | Unit tests | 89 of 89 |
 
-**Bug caught: the first call to the live API returned 500.** `GET /api/quotes` answered "Backend call failure" after 45.5 s. The proxy, the API and the paused database were all asleep, and Static Web Apps gives up on a backend at 45 s. The app retries 502/503/504 but not 500. A second call took 0.9 s. Fix: the proxy stops waiting at 30 s and answers 503, which the app retries. **The fix is only partial.** Seen on a later cold start, three calls in a row returned 500, 503, 200: the first request can still pass 45 s while the proxy itself is starting. Keeping one proxy replica warm (`--min-replicas 1`, costs a little) would be the next thing to try.
+**Bug caught: the first call to the live API returned 500.** `GET /api/quotes` answered "Backend call failure" after 45.5 s. The proxy, the API and the paused database were all asleep, and Static Web Apps gives up on a backend at 45 s. The app retries 502/503/504 but not 500. A second call took 0.9 s. Fix: the proxy stops waiting at 30 s and answers 503, which the app retries. **The fix is only partial.** Seen on a later cold start, one cold start returned 500, 503, 200, and a later one 500 then three 503s before the API was up: the first request can still pass 45 s while the proxy itself is starting. Keeping one proxy replica warm (`--min-replicas 1`, costs a little) would be the next thing to try.
 
 Also fixed before deploying: the production build inlines critical CSS with an inline `onload` handler, which the Content-Security-Policy would block, so `inlineCritical` is off.
 
@@ -272,8 +272,29 @@ Also fixed before deploying: the production build inlines critical CSS with an i
 
 ![Lighthouse mobile](screenshots/06-lighthouse-mobile.png)
 
+**Unknown URL (this page is unstyled)**
+
+![Unknown URL (this page is unstyled)](screenshots/07-not-found.png)
+
+**Invalid quote id**
+
+![Invalid quote id](screenshots/08-invalid-id.png)
+
+**Missing quote, 404**
+
+![Missing quote, 404](screenshots/09-missing-quote.png)
+
+**List at 600 px**
+
+![List at 600 px](screenshots/10-narrow-list.png)
+
+**Detail at 600 px**
+
+![Detail at 600 px](screenshots/11-narrow-detail.png)
+
 ## Not done or not proven
 - No custom domain.
+- The "Page not found" screen has no page styling.
 - Sign-in and adding a quote do not work on the live site: users exist only in Development.
 - The `X-Authorization` path (writes through the proxy) is therefore untested.
 - The GitHub workflow has not run yet; it runs after merge to main.
